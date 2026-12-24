@@ -42,7 +42,7 @@ func _label(text: String, size: int, pos: Vector2, color := Color.WHITE) -> Labe
 
 func _build_title() -> void:
 	_label("骑刃王 · 训练场", 40, Vector2(36, 24), Color(1.0, 0.75, 0.35))
-	_label("龙战骑（灰模）  WASD/空格也可驾驶", 24, Vector2(38, 78), Color(0.9, 0.93, 0.97))
+	_label("龙战骑  WASD/空格也可驾驶", 24, Vector2(38, 78), Color(0.9, 0.93, 0.97))
 
 func _build_speed() -> void:
 	_speed_label = _label("0 km/h", 44, Vector2.ZERO)
