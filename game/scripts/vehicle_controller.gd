@@ -96,41 +96,34 @@ func _read_keyboard() -> void:
 		input_steer = steer
 	elif not _touch_active:
 		input_steer = move_toward(input_steer, 0.0, 0.2)
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-		input_throttle = 1.0
-	elif not _touch_throttle:
-		input_throttle = 0.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-		input_brake = 1.0
-	elif not _touch_brake:
-		input_brake = 0.0
-	if Input.is_key_pressed(KEY_SPACE):
-		input_blade = true
-	elif not _touch_blade:
-		input_blade = false
+	# 键盘与各触摸来源取或，互不覆盖（多点触控：摇杆松开不能清掉按钮的加速）
+	input_throttle = 1.0 if (Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or _any_source("throttle")) else 0.0
+	input_brake = 1.0 if (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or _any_source("brake")) else 0.0
+	input_blade = Input.is_key_pressed(KEY_SPACE) or _any_source("blade")
 
-# HUD 触摸状态（避免键盘逻辑覆盖触摸输入）
+# HUD 触摸状态：按来源分别记录（摇杆 stick / 按钮 button / 自测 selftest），聚合取或
 var _touch_active := false
-var _touch_throttle := false
-var _touch_brake := false
-var _touch_blade := false
+var _sources := {"throttle": {}, "brake": {}, "blade": {}}
+
+func _any_source(kind: String) -> bool:
+	for v in _sources[kind].values():
+		if v:
+			return true
+	return false
 
 func set_touch_steer(value: float, active: bool) -> void:
 	_touch_active = active
 	if active:
 		input_steer = clampf(value, -1.0, 1.0)
 
-func set_touch_throttle(pressed: bool) -> void:
-	_touch_throttle = pressed
-	input_throttle = 1.0 if pressed else 0.0
+func set_touch_throttle(pressed: bool, source: String = "button") -> void:
+	_sources["throttle"][source] = pressed
 
-func set_touch_brake(pressed: bool) -> void:
-	_touch_brake = pressed
-	input_brake = 1.0 if pressed else 0.0
+func set_touch_brake(pressed: bool, source: String = "button") -> void:
+	_sources["brake"][source] = pressed
 
-func set_touch_blade(pressed: bool) -> void:
-	_touch_blade = pressed
-	input_blade = pressed
+func set_touch_blade(pressed: bool, source: String = "button") -> void:
+	_sources["blade"][source] = pressed
 
 func _animate(delta: float, fwd_speed: float) -> void:
 	if _model == null:
@@ -149,11 +142,11 @@ func _animate(delta: float, fwd_speed: float) -> void:
 		_model.aura.visible = input_blade
 		if input_blade:
 			var s := 1.0 + 0.10 * sin(Time.get_ticks_msec() * 0.03)
-			_model.aura.scale = Vector3(s, s, 1.0)
-			_model.aura.rotate_z(-18.0 * delta)
+			_model.aura.scale = Vector3(s, 1.0, s)
+			_model.aura.rotation_degrees.z -= 260.0 * delta
 	# 车身侧倾/俯仰反馈
 	if _model.body_root:
-		var target_roll := input_steer * clampf(absf(fwd_speed) / MAX_SPEED, 0.0, 1.0) * 0.07
+		var target_roll := input_steer * clampf(absf(fwd_speed) / MAX_SPEED, 0.0, 1.0) * 0.035
 		_model.body_root.rotation.z = lerpf(_model.body_root.rotation.z, target_roll, clampf(8.0 * delta, 0.0, 1.0))
 		var target_pitch := clampf(-input_throttle * 0.03 + input_brake * 0.04, -0.05, 0.06)
 		_model.body_root.rotation.x = lerpf(_model.body_root.rotation.x, target_pitch, clampf(8.0 * delta, 0.0, 1.0))

@@ -71,7 +71,7 @@ func _build_ground() -> void:
 	# 地面碰撞 + 视觉
 	_static_box(Vector3(0, -0.25, 0), Vector3(ARENA_HALF_X * 2 + 30, 0.5, ARENA_HALF_Z * 2 + 30), Color(0.16, 0.20, 0.24))
 	# 场内地面板（略高，避免 z-fighting）
-	_box(self, Vector3(0, 0.02, 0), Vector3(ARENA_HALF_X * 2, 0.04, ARENA_HALF_Z * 2), Color(0.15, 0.19, 0.23))
+	_box(self, Vector3(0, -0.02, 0), Vector3(ARENA_HALF_X * 2, 0.04, ARENA_HALF_Z * 2), Color(0.15, 0.19, 0.23))
 	# 中圈与中线标记
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
@@ -81,11 +81,12 @@ func _build_ground() -> void:
 	torus.ring_segments = 8
 	torus.material = _mat(Color(1.0, 0.55, 0.15), 0.6, 0.25)
 	ring.mesh = torus
-	ring.position = Vector3(0, 0.08, 0)
+	ring.position = Vector3(0, 0.02, 0)
+	ring.scale = Vector3(1, 0.12, 1)
 	add_child(ring)
-	_box(self, Vector3(0, 0.06, 0), Vector3(0.35, 0.03, ARENA_HALF_Z * 2 - 2), Color(0.9, 0.92, 0.95))
+	_box(self, Vector3(0, 0.006, 0), Vector3(0.35, 0.012, ARENA_HALF_Z * 2 - 2), Color(0.9, 0.92, 0.95))
 	for sx in [-1.0, 1.0]:
-		_box(self, Vector3(sx * (ARENA_HALF_X - 4.0), 0.06, 0), Vector3(0.35, 0.03, ARENA_HALF_Z * 2 - 2), Color(1.0, 0.55, 0.15), 0.4)
+		_box(self, Vector3(sx * (ARENA_HALF_X - 4.0), 0.006, 0), Vector3(0.35, 0.012, ARENA_HALF_Z * 2 - 2), Color(1.0, 0.55, 0.15), 0.4)
 
 func _build_fence() -> void:
 	var wall := Color(0.35, 0.42, 0.52)

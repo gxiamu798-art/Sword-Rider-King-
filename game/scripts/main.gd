@@ -4,6 +4,7 @@ extends Node3D
 
 var _capture_path := ""
 var _frames := 0
+var _capture_frame := 30
 var _selftest := false
 var _tick := 0
 var _max_speed := 0.0
@@ -14,9 +15,25 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture="):
 			_capture_path = arg.trim_prefix("--capture=")
+		if arg.begins_with("--capture-frame="):
+			_capture_frame = int(arg.trim_prefix("--capture-frame="))
 		if arg == "--selftest":
 			_selftest = true
 			_start_yaw = $Player.rotation.y
+		if arg == "--capture-closeup":
+			# 近距离侧面机位，验证四轮接地
+			var rig := $CameraRig
+			rig.set_process(false)
+			var cam := $CameraRig/Camera3D
+			rig.global_position = $Player.global_position + Vector3(7.5, 1.6, 0)
+			cam.look_at($Player.global_position + Vector3(0, 0.55, 0), Vector3.UP)
+		if arg == "--capture-stick":
+			# 模拟摇杆右上推 + 右手加速/战刃按钮按下（多点触控状态截图）
+			$HUD.simulate_stick(0.75, -0.65)
+			$Player.set_touch_throttle(true, "button")
+			$Player.set_touch_blade(true, "button")
+			for name in ["加速", "战刃"]:
+				$HUD._buttons[name].button_pressed = true
 		if arg == "--autodrive":
 			var player := $Player
 			player.set_touch_throttle(true)
@@ -28,7 +45,7 @@ func _process(_delta: float) -> void:
 	if _capture_path.is_empty():
 		return
 	_frames += 1
-	if _frames == 30:
+	if _frames == _capture_frame:
 		await RenderingServer.frame_post_draw
 		var img := get_viewport().get_texture().get_image()
 		var err := img.save_png(_capture_path)
@@ -52,9 +69,29 @@ func _physics_process(_delta: float) -> void:
 		player.set_touch_steer(0.0, false)
 		player.set_touch_brake(true)
 	elif _tick == 380:
+		# 修复断言1：四轮接地（车体原点贴地，轮底=原点）
+		var grounded: bool = absf(player.global_position.y) < 0.05 and player.is_on_floor()
+		# 修复断言2：摇杆上推置加速、回中复位、释放复位（先松开自测的刹车按钮来源）
+		player.set_touch_brake(false, "button")
+		$HUD.simulate_stick(0.0, -1.0)
+		var stick_on: bool = player._any_source("throttle")
+		$HUD.simulate_stick(0.0, 0.0)
+		var stick_reset: bool = not player._any_source("throttle") and not player._any_source("brake")
+		# 修复断言3：多点触控来源聚合，摇杆松开不清按钮加速
+		player.set_touch_throttle(true, "button")
+		$HUD._reset_stick()
+		var multi_ok: bool = player._any_source("throttle")
+		player.set_touch_throttle(false, "button")
+		# 修复断言4：摇杆旋钮在视口内且与底座同心（锚点坐标修复）
+		var knob_c: Vector2 = $HUD._stick_knob.get_global_rect().get_center()
+		var base_c: Vector2 = $HUD._stick_base.get_global_rect().get_center()
+		var hud_ok: bool = knob_c.distance_to(base_c) < 2.0
 		var turned := absf(angle_difference(_start_yaw, player.rotation.y))
-		var ok: bool = _max_speed > 14.0 and turned > 0.5 and player.speed_ms < -2.0
+		var ok: bool = _max_speed > 14.0 and turned > 0.5 and player.speed_ms < -2.0 \
+			and grounded and stick_on and stick_reset and multi_ok and hud_ok
 		print("SELFTEST max_speed=", snappedf(_max_speed, 0.1), " turned_rad=", snappedf(turned, 0.01),
 			" drift=", _saw_drift, " final_speed=", snappedf(player.speed_ms, 0.1),
-			" pos=", player.global_position, " result=", "PASS" if ok else "FAIL")
+			" pos=", player.global_position, " grounded=", grounded,
+			" stick_on=", stick_on, " stick_reset=", stick_reset, " multi=", multi_ok,
+			" hud_knob_centered=", hud_ok, " result=", "PASS" if ok else "FAIL")
 		get_tree().quit(0 if ok else 1)

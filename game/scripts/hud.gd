@@ -1,14 +1,21 @@
 extends CanvasLayer
 ## 手机操作 HUD：左侧虚拟摇杆（多点触控按 index 跟踪），右侧加速/刹车/战刃按钮。
+## 坐标规范：所有控件用锚点 + offset 定位（offset 相对锚点），禁止把视口绝对坐标
+## 写进带锚点的控件 position（旧版摇杆旋钮因此飞出屏幕）。摇杆中心在视口坐标
+## 中单独维护，窗口尺寸变化时重算。
 
 @export var vehicle_path: NodePath
 var _vehicle: Node
 var _speed_label: Label
-var _stick_base: Control
-var _stick_knob: Control
+var _stick_base: Panel
+var _stick_knob: Panel
 var _stick_touch := -1
-var _stick_center := Vector2.ZERO
+var _stick_center := Vector2.ZERO  # 视口坐标
+var _buttons := {}
 const STICK_RADIUS := 110.0
+const KNOB_RADIUS := 48.0
+const STICK_MARGIN := 70.0
+const DEADZONE := 0.12
 
 func _ready() -> void:
 	_vehicle = get_node_or_null(vehicle_path)
@@ -16,6 +23,8 @@ func _ready() -> void:
 	_build_stick()
 	_build_buttons()
 	_build_speed()
+	get_viewport().size_changed.connect(_layout)
+	_layout()
 
 func _label(text: String, size: int, pos: Vector2, color := Color.WHITE) -> Label:
 	var l := Label.new()
@@ -25,7 +34,9 @@ func _label(text: String, size: int, pos: Vector2, color := Color.WHITE) -> Labe
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	l.add_theme_constant_override("shadow_offset_x", 2)
 	l.add_theme_constant_override("shadow_offset_y", 2)
-	l.position = pos
+	l.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	l.offset_left = pos.x
+	l.offset_top = pos.y
 	add_child(l)
 	return l
 
@@ -36,7 +47,7 @@ func _build_title() -> void:
 func _build_speed() -> void:
 	_speed_label = _label("0 km/h", 44, Vector2.ZERO)
 	_speed_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_speed_label.offset_left = -300
+	_speed_label.offset_left = -340
 	_speed_label.offset_top = 24
 	_speed_label.offset_right = -36
 	_speed_label.offset_bottom = 84
@@ -46,97 +57,111 @@ func _circle(color: Color, radius: float) -> Panel:
 	var p := Panel.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
-	style.corner_radius_top_left = int(radius)
-	style.corner_radius_top_right = int(radius)
-	style.corner_radius_bottom_left = int(radius)
-	style.corner_radius_bottom_right = int(radius)
+	style.set_corner_radius_all(int(radius))
 	p.add_theme_stylebox_override("panel", style)
-	p.size = Vector2(radius * 2, radius * 2)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return p
 
 func _build_stick() -> void:
 	_stick_base = _circle(Color(1, 1, 1, 0.14), STICK_RADIUS)
 	_stick_base.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_stick_base.position = Vector2(70, -STICK_RADIUS * 2 - 70)
+	_stick_base.offset_left = STICK_MARGIN
+	_stick_base.offset_top = -STICK_MARGIN - STICK_RADIUS * 2
+	_stick_base.offset_right = STICK_MARGIN + STICK_RADIUS * 2
+	_stick_base.offset_bottom = -STICK_MARGIN
 	add_child(_stick_base)
-	_stick_knob = _circle(Color(1, 0.55, 0.15, 0.75), 48.0)
+	_stick_knob = _circle(Color(1, 0.55, 0.15, 0.75), KNOB_RADIUS)
 	_stick_knob.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	add_child(_stick_knob)
-	_reset_knob()
 
-func _reset_knob() -> void:
+## 窗口尺寸变化（含不同手机分辨率）时重算摇杆中心并回中旋钮
+func _layout() -> void:
 	var vp := get_viewport().get_visible_rect().size
-	_stick_center = Vector2(70 + STICK_RADIUS, vp.y - 70 - STICK_RADIUS)
-	_stick_knob.position = _stick_center - Vector2(48, 48)
+	_stick_center = Vector2(STICK_MARGIN + STICK_RADIUS, vp.y - STICK_MARGIN - STICK_RADIUS)
+	if _stick_touch == -1:
+		_set_knob_offset(Vector2.ZERO)
+
+func _set_knob_offset(offset: Vector2) -> void:
+	# offset 相对摇杆中心；旋钮锚点在左下角，offset 相对该锚点
+	var cx := STICK_MARGIN + STICK_RADIUS + offset.x
+	var cy := -STICK_MARGIN - STICK_RADIUS + offset.y
+	_stick_knob.offset_left = cx - KNOB_RADIUS
+	_stick_knob.offset_top = cy - KNOB_RADIUS
+	_stick_knob.offset_right = cx + KNOB_RADIUS
+	_stick_knob.offset_bottom = cy + KNOB_RADIUS
+
+func _reset_stick() -> void:
+	_stick_touch = -1
+	_set_knob_offset(Vector2.ZERO)
+	if _vehicle:
+		_vehicle.set_touch_steer(0.0, false)
+		_vehicle.set_touch_throttle(false, "stick")
+		_vehicle.set_touch_brake(false, "stick")
 
 func _input(event: InputEvent) -> void:
+	# 只处理触摸事件：桌面鼠标经 emulate_touch_from_mouse 转成触摸；
+	# 触摸生成的模拟鼠标事件只供右侧 Button 使用，摇杆不重复处理，避免 index 串扰
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
-		if t.pressed and _stick_touch == -1 and t.position.x < get_viewport().get_visible_rect().size.x * 0.45:
-			_stick_touch = t.index
-			_update_stick(t.position)
-		elif not t.pressed and t.index == _stick_touch:
-			_stick_touch = -1
-			_reset_knob()
-			if _vehicle:
-				_vehicle.set_touch_steer(0.0, false)
+		if t.pressed and not t.canceled and _stick_touch == -1:
+			var vp := get_viewport().get_visible_rect().size
+			if t.position.x < vp.x * 0.45 and t.position.distance_to(_stick_center) < STICK_RADIUS * 2.4:
+				_stick_touch = t.index
+				_update_stick(t.position)
+		elif (not t.pressed or t.canceled) and t.index == _stick_touch:
+			_reset_stick()
 	elif event is InputEventScreenDrag:
 		var d := event as InputEventScreenDrag
 		if d.index == _stick_touch:
 			_update_stick(d.position)
-	elif event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT:
-			if mb.pressed and _stick_touch == -1 and mb.position.x < get_viewport().get_visible_rect().size.x * 0.45:
-				_stick_touch = 999
-				_update_stick(mb.position)
-			elif not mb.pressed and _stick_touch == 999:
-				_stick_touch = -1
-				_reset_knob()
-				if _vehicle:
-					_vehicle.set_touch_steer(0.0, false)
-	elif event is InputEventMouseMotion and _stick_touch == 999:
-		_update_stick((event as InputEventMouseMotion).position)
 
 func _update_stick(pos: Vector2) -> void:
 	var offset := pos - _stick_center
 	if offset.length() > STICK_RADIUS:
 		offset = offset.normalized() * STICK_RADIUS
-	_stick_knob.position = _stick_center + offset - Vector2(48, 48)
-	if _vehicle:
-		_vehicle.set_touch_steer(offset.x / STICK_RADIUS, true)
-		# 摇杆上推也可加速，下拉刹车（与右侧按钮并存）
-		if offset.y < -STICK_RADIUS * 0.45:
-			_vehicle.set_touch_throttle(true)
-		elif offset.y > STICK_RADIUS * 0.45:
-			_vehicle.set_touch_brake(true)
+	_set_knob_offset(offset)
+	if _vehicle == null:
+		return
+	var nx := offset.x / STICK_RADIUS
+	var ny := offset.y / STICK_RADIUS
+	if absf(nx) < DEADZONE:
+		nx = 0.0
+	_vehicle.set_touch_steer(nx, true)
+	# 上推加速/下拉刹车；回中（死区内）必须双双复位，旧版只置 true 不复位是 bug
+	_vehicle.set_touch_throttle(ny < -0.45, "stick")
+	_vehicle.set_touch_brake(ny > 0.45, "stick")
 
-func _make_button(text: String, anchor_pos: Vector2, color: Color, method: String) -> void:
+## 调试/截图用：模拟摇杆推到指定偏移（-1..1），不经过真实触摸
+func simulate_stick(nx: float, ny: float) -> void:
+	_stick_touch = 4242
+	_update_stick(_stick_center + Vector2(nx, ny) * STICK_RADIUS)
+
+func _make_button(text: String, offset_pos: Vector2, color: Color, method: String) -> void:
 	var b := Button.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", 34)
-	b.custom_minimum_size = Vector2(150, 150)
-	b.size = Vector2(150, 150)
+	b.focus_mode = Control.FOCUS_NONE
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
-	style.corner_radius_top_left = 75
-	style.corner_radius_top_right = 75
-	style.corner_radius_bottom_left = 75
-	style.corner_radius_bottom_right = 75
+	style.set_corner_radius_all(75)
 	b.add_theme_stylebox_override("normal", style)
 	var pressed := style.duplicate() as StyleBoxFlat
 	pressed.bg_color = color.lightened(0.35)
 	b.add_theme_stylebox_override("pressed", pressed)
+	b.add_theme_stylebox_override("hover", style)
 	b.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	b.position = anchor_pos
+	b.offset_left = offset_pos.x
+	b.offset_top = offset_pos.y
+	b.offset_right = offset_pos.x + 150
+	b.offset_bottom = offset_pos.y + 150
 	add_child(b)
+	_buttons[text] = b
 	b.button_down.connect(func() -> void:
 		if _vehicle:
-			_vehicle.call(method, true))
+			_vehicle.call(method, true, "button"))
 	b.button_up.connect(func() -> void:
 		if _vehicle:
-			_vehicle.call(method, false))
+			_vehicle.call(method, false, "button"))
 
 func _build_buttons() -> void:
 	_make_button("战刃", Vector2(-190, -430), Color(0.85, 0.45, 0.08, 0.85), "set_touch_blade")

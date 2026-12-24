@@ -144,5 +144,6 @@ func _build_blade() -> void:
 	torus.material = _mat(Color(1.0, 0.45, 0.12), 0.0, 1.0, 1.6, 0.35)
 	aura.mesh = torus
 	aura.position = blade.position
+	aura.rotation_degrees = Vector3(90, 0, 0)  # TorusMesh 默认环在 XZ 平面，转到 XY 平面正对车头
 	aura.visible = false
 	body_root.add_child(aura)
