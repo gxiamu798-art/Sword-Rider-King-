@@ -68,10 +68,10 @@ func _build_environment() -> void:
 	add_child(env_node)
 
 func _build_ground() -> void:
-	# 地面碰撞 + 视觉
+	# 地面碰撞 + 视觉（顶面 y=0）
 	_static_box(Vector3(0, -0.25, 0), Vector3(ARENA_HALF_X * 2 + 30, 0.5, ARENA_HALF_Z * 2 + 30), Color(0.16, 0.20, 0.24))
-	# 场内地面板（略高，避免 z-fighting）
-	_box(self, Vector3(0, -0.02, 0), Vector3(ARENA_HALF_X * 2, 0.04, ARENA_HALF_Z * 2), Color(0.15, 0.19, 0.23))
+	# 场内地面板：顶面 y=0.005（中心 -0.015、厚 0.04），略高于碰撞面避免共面 z-fighting
+	_box(self, Vector3(0, -0.015, 0), Vector3(ARENA_HALF_X * 2, 0.04, ARENA_HALF_Z * 2), Color(0.15, 0.19, 0.23))
 	# 中圈与中线标记
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
