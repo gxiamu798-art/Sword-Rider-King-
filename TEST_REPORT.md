@@ -10,6 +10,32 @@
 
 ---
 
+## 第四批验证（2026-12-25，T4.1 车轮半径核对 + T4.2 版本号同步）
+
+### 1. T4.2 版本号同步（`game/export_presets.cfg`）
+- 静态核对：`git diff` 仅修改 `version/code=6` → `7`、`version/name="0.1.5"` → `"0.1.6"`；全仓 `game/` 内已无残留 `"0.1.5"`。
+- 回归复验：`run_tests.gd` 退出码 `0`（36/36 通过）；`--selftest` 退出码 `1`（13 项非 GLB 断言通过，4 项缺 GLB 断言为已知环境失败）。
+- 未验证：Android APK 导出打包与真机安装版本号展示（缺 Android 导出模板及本仓库无 GLB）。
+
+### 2. 只读静态核对（T4.1）：`build_longzhanqi.py`、`git log` 与参考 `longzhanqi.glb` 元数据
+- `git log -S "0.42"` 确认 `0.42` 为初始占位灰模轮径；未改动建模脚本与任何模型资源。
+- 只读解析 `~/workspace/qirenwang-research/game/assets/vehicles/longzhanqi.glb` 的 glTF JSON：
+  - `BladeRotor`：`translation=[0, 0.78, -0.50]`（与 `DEFAULT_AURA_POS` 完全一致）。
+  - `WheelFL`/`WheelFR`：`Wheel*_Pivot.translation=[±1, 0.19, -1.30]`，`rotation=[0, 0, -0.7071, 0.7071]`（绕 Z `-90°`），网格含胎齿半径 `0.2033`（名义 `0.19`）。
+  - `WheelRL`/`WheelRR`：`translation=[±1, 0.33, 1.22]`，`rotation=[0, 0, -0.7071, 0.7071]`（绕 Z `-90°`），网格含胎齿半径 `0.3531`（名义 `0.33`）。
+- Godot 4.8 headless 轴向脚本验证：`order=2` (`EULER_ORDER_YXZ`) 下设置 `rotation.x=-0.5` 时，车轴 `basis.y` 保持 `(1, 0, 0)`，轮顶 `(0, 1, 0)` 前滚至 `(0, 0.877583, -0.479426)`，父空间 AABB 投影半径准确为 `0.2033`。
+
+### 3. 实际运行：独立回归测试套件 `game/tests/run_tests.gd`
+- 命令：`~/workspace/godot/godot --headless --path game -s res://tests/run_tests.gd`
+- 退出码：`0`，`TEST_SUMMARY passed=36 failed=0 result=PASS`（新增 8 项：`wheel.measure_front_radius_rotated_glb`、`wheel.measure_rear_radius_rotated_glb`、`wheel.fallback_front_radius`、`wheel.fallback_rear_radius`、`wheel.front_rolls_at_own_radius`、`wheel.rear_rolls_at_own_radius`、`wheel.front_spins_faster_than_rear`、`wheel.rotation_z_preserved`）。
+
+### 4. 实际运行：原有 `--selftest`
+- 命令：`~/workspace/godot/godot --headless --path game -- --selftest`
+- 退出码：`1`（预期：仅缺 GLB 的 4 项模型断言失败）
+- 结论：13 项非 GLB 断言全部通过，4 项缺 GLB 断言为已知环境失败。
+
+---
+
 ## 最终验证（2026-12-25，第二批 + 第三批完成后）
 
 ### 1. 实际运行：独立回归测试套件 `game/tests/run_tests.gd`
@@ -75,7 +101,7 @@
 ### 4. 未在本环境实际验证（需完整模型或真机）
 - 真实 `longzhanqi.glb` 加载、车头朝向 `heading_front_negz`、战刃/车轮节点动画与真实 `BladeRotor` 气浪位置对齐；
 - 真实 Android 触屏多点触控、高帧率相机平滑体感与移动端深度缓冲闪面；
-- 车轮滚动半径 `0.42` 与实际前后轮半径（`0.19`/`0.33`）视觉匹配度；
+- 真实 GLB 载入后分轮滚动视觉匹配度（名义 `0.19`/`0.33` 与胎齿外径 `0.2033`/`0.3531` 的实机观感及 `wheel_rot_x`/`wheel_dir` 断言）；
 - Android APK 打包安装运行。
 
 ---

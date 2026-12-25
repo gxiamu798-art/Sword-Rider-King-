@@ -29,7 +29,9 @@
   - 移除 `heading_ok` 被覆盖的死赋值、修正 `--capture-stick` 遮蔽 `Node.name` 且改走 `simulate_button_touch` 真实多点触控路径、移除 `wheel_dir` 易回绕的 `angle_difference` 冗余分支；新增独立 `game/tests/run_tests.gd`（28/28 通过）。
 
 ## 4. 后续待办 / 需人工确认项（不阻断当前批次）
-- [ ] **T4.1** [P3] 核对前/后车轮滚动角速度半径参数（`vehicle_controller.gd` 当前统一除以 `0.42`，但 `build_longzhanqi.py` 中前轮半径 `0.19`、后轮半径 `0.33`）— 依赖 GLB 实机核验，暂记录不擅自改手感。
-- [ ] **T4.2** [P3] `game/export_presets.cfg` 中 `version/name="0.1.5"` 与分支 `0.1.6` 不一致 — 发布打包前由 Muse/人工统一递增。
+- [x] **T4.1** [P3] 核对前/后车轮滚动角速度半径参数（`vehicle_controller.gd` / `vehicle_model.gd`）
+  - 经 `git log` 溯源确认原 `0.42` 为旧占位灰模轮径；只读核对 `build_longzhanqi.py` 与参考 GLB：前轮名义半径 `0.19`（含胎齿外径 `0.2033`）、后轮名义半径 `0.33`（含胎齿外径 `0.3531`），旧值导致前轮慢 55%、后轮慢 21%，且 `rotation.z = -90°` 下 `EULER_ORDER_YXZ` 绕 X 滚轴正确。
+  - 已改为 `VehicleModel` 按网格父空间 AABB 自动测算各轮半径（无网格回退 `0.19`/`0.33`）与 `VehicleController` 分轮累计 `_wheel_angles`；8 项新增单元测试 + `run_tests.gd` 36/36 通过。
+- [x] **T4.2** [P3] 同步 `game/export_presets.cfg` 版本号至 `0.1.6`（`version/code=7`、`version/name="0.1.6"`），与分支 `antigravity/bugfix-0.1.6` 及既有递增惯例一致（APK 实际导出打包仍需含 GLB 与 Android 模板环境完成）。
 - [ ] **T4.3** [人工/环境] 在包含 `longzhanqi.glb` 的完整工程或真机 Android 上复验：GLB 加载、`heading_front_negz`、`blade_rot_y`、`wheel_rot_x`、`wheel_dir`、气浪环实际对齐位置、真实多点触控、高帧率相机平滑度与移动端闪面。
 - [ ] **T4.4** [人工] 推送分支 `antigravity/bugfix-0.1.6` 至 GitHub 并审阅合并（按指令由 Muse 负责，本智能体不执行 `git push` 或 merge）。

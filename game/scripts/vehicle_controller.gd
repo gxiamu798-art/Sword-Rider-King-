@@ -21,7 +21,7 @@ var input_blade := false
 var speed_ms := 0.0
 var drifting := false
 var _blade_speed := 6.0
-var _wheel_angle := 0.0
+var _wheel_angles: Array[float] = []
 var _model: VehicleModel
 
 func _ready() -> void:
@@ -141,10 +141,15 @@ func set_touch_blade(pressed: bool, source: String = "button") -> void:
 func _animate(delta: float, fwd_speed: float) -> void:
 	if _model == null:
 		return
-	# 车头朝 -Z：右手系绕 +X 负向旋转使车轮顶部向 -Z 前滚
-	_wheel_angle -= fwd_speed / 0.42 * delta
-	for w in _model.wheels:
-		w.rotation.x = _wheel_angle
+	# 车头朝 -Z：右手系绕 +X 负向旋转使车轮顶部向 -Z 前滚；前后轮尺寸不同，按各轮半径独立计算角速度
+	if _wheel_angles.size() != _model.wheels.size():
+		_wheel_angles.resize(_model.wheels.size())
+		for i in _model.wheels.size():
+			_wheel_angles[i] = _model.wheels[i].rotation.x
+	for i in _model.wheels.size():
+		var radius := _model.get_wheel_radius(i)
+		_wheel_angles[i] -= fwd_speed / radius * delta
+		_model.wheels[i].rotation.x = _wheel_angles[i]
 	for p in _model.front_pivots:
 		p.rotation.y = -input_steer * 0.45
 	# 战刃：常转，攻击时加速 + 气浪环

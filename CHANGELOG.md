@@ -4,6 +4,12 @@
 
 ## [0.1.6-wip] — 分支 `antigravity/bugfix-0.1.6`（本地提交，未推送/未合并）
 
+### 第四批（T4.1 车轮半径核对与分轮滚动 / T4.2 版本号同步）
+- `game/export_presets.cfg`：`version/code` 从 `6` 递增为 `7`，`version/name` 从 `"0.1.5"` 更新为 `"0.1.6"`，与当前分支一致。
+- `vehicle_model.gd`（提交 `0f86974`）：新增 `DEFAULT_FRONT_WHEEL_RADIUS`（`0.19`）、`DEFAULT_REAR_WHEEL_RADIUS`（`0.33`）、`MIN_WHEEL_RADIUS`（`0.05`）、`wheel_radii`、`get_wheel_radius()` 及 `_measure_wheel_radius()`，在 `_ready()` 中按轮轴父空间 AABB 自动测算各轮实际外半径（兼容 Blender GLB 导出 `rotation.z=-90°`），无网格时回退名义半径。
+- `vehicle_controller.gd`：移除旧占位灰模遗留的统一 `0.42` 除数与共享 `_wheel_angle`，改为 `_wheel_angles` 按各轮半径独立计算滚动角速度（不改任何物理/操控参数）。
+- `game/tests/run_tests.gd`：新增 8 项车轮半径测算、回退值、角速度比值与 `rotation.z` 保持断言（36/36 通过）。
+
 ### 第三批（性能 / 节点引用 / 自测清理）
 - `arena.gd`：新增 `_mat_cache` 缓存同色/粗糙度/发光的 `StandardMaterial3D`（46 个网格复用 13 个材质实例，减少 71.7%）。
 - `vehicle_model.gd`：新增 `get_blade_local_position()` 动态引用 `BladeRotor` 在 `body_root` 下的局部坐标设置气浪环位置（保持兄弟节点不随战刃重复自转），无节点时回退 `DEFAULT_AURA_POS = Vector3(0, 0.78, -0.50)`，并修正过期坐标注释。

@@ -10,8 +10,13 @@ class_name VehicleModel
 
 const MODEL_PATH := "res://assets/vehicles/longzhanqi.glb"
 const DEFAULT_AURA_POS := Vector3(0.0, 0.78, -0.50)  # 回退值：build_longzhanqi.py (0,0.50,0.78) -> Godot (0,0.78,-0.50)
+# 车轮名义半径回退值（与 build_longzhanqi.py 一致：前轮 0.19、后轮 0.33；含胎齿外径约 0.2033 / 0.3531）
+const DEFAULT_FRONT_WHEEL_RADIUS := 0.19
+const DEFAULT_REAR_WHEEL_RADIUS := 0.33
+const MIN_WHEEL_RADIUS := 0.05
 
 var wheels: Array[Node3D] = []
+var wheel_radii: Array[float] = []
 var front_pivots: Array[Node3D] = []
 var blade: Node3D
 var aura: MeshInstance3D
@@ -31,6 +36,9 @@ func _ready() -> void:
 		var w := model.find_child(wheel_name, true, false) as Node3D
 		if w:
 			wheels.append(w)
+			var is_front: bool = wheel_name.begins_with("WheelF")
+			var fallback := DEFAULT_FRONT_WHEEL_RADIUS if is_front else DEFAULT_REAR_WHEEL_RADIUS
+			wheel_radii.append(_measure_wheel_radius(w, fallback))
 		else:
 			push_error("模型缺少车轮节点: " + wheel_name)
 	for pivot_name in ["WheelFL_Pivot", "WheelFR_Pivot"]:
@@ -46,6 +54,40 @@ func _ready() -> void:
 	if not model_complete:
 		push_error("龙战骑模型不完整: 车轮 %d/4 枢轴 %d/2 战刃 %s" % [wheels.size(), front_pivots.size(), "有" if blade else "缺"])
 	_build_aura()
+
+func get_wheel_radius(index: int) -> float:
+	if index >= 0 and index < wheel_radii.size():
+		return maxf(wheel_radii[index], MIN_WHEEL_RADIUS)
+	if index >= 0 and index < wheels.size():
+		var is_front := String(wheels[index].name).begins_with("WheelF")
+		return DEFAULT_FRONT_WHEEL_RADIUS if is_front else DEFAULT_REAR_WHEEL_RADIUS
+	return DEFAULT_REAR_WHEEL_RADIUS
+
+func _measure_wheel_radius(wheel: Node3D, fallback: float) -> float:
+	if wheel == null:
+		return maxf(fallback, MIN_WHEEL_RADIUS)
+	var bounds := [INF, -INF, INF, -INF]  # min_y, max_y, min_z, max_z（轮轴父空间）
+	var base_xf := Transform3D(wheel.transform.basis, Vector3.ZERO)
+	_collect_wheel_yz_bounds(wheel, base_xf, bounds)
+	if bounds[0] == INF:
+		return maxf(fallback, MIN_WHEEL_RADIUS)
+	var r := maxf(bounds[1] - bounds[0], bounds[3] - bounds[2]) * 0.5
+	return r if r >= MIN_WHEEL_RADIUS else maxf(fallback, MIN_WHEEL_RADIUS)
+
+func _collect_wheel_yz_bounds(node: Node, rel_xf: Transform3D, bounds: Array) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			var aabb := mi.mesh.get_aabb()
+			for i in range(8):
+				var p := rel_xf * aabb.get_endpoint(i)
+				bounds[0] = minf(bounds[0], p.y)
+				bounds[1] = maxf(bounds[1], p.y)
+				bounds[2] = minf(bounds[2], p.z)
+				bounds[3] = maxf(bounds[3], p.z)
+	for child in node.get_children():
+		if child is Node3D:
+			_collect_wheel_yz_bounds(child, rel_xf * (child as Node3D).transform, bounds)
 
 func get_blade_local_position() -> Vector3:
 	if blade == null or body_root == null:

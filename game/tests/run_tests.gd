@@ -38,6 +38,7 @@ func _physics_process(_delta: float) -> bool:
 		_test_steering_conflict()
 		_test_hud_multitouch()
 		_test_aura_node_reference()
+		_test_wheel_radii_and_roll_rates()
 		_setup_camera_wall_test()
 	elif _tick == 6:
 		_test_camera_bounds_and_raycast()
@@ -194,6 +195,67 @@ func _test_aura_node_reference() -> void:
 		vm.get_blade_local_position().distance_to(VehicleModelScript.DEFAULT_AURA_POS) < 0.001)
 	vm.body_root.free()
 	vm.free()
+
+func _make_mock_wheel_mesh(wheel_name: String, radius: float, width: float, rotated_z: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = wheel_name
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = width
+	mi.mesh = cyl
+	if rotated_z:
+		mi.quaternion = Quaternion(0.0, 0.0, -0.7071068, 0.7071068)
+	return mi
+
+func _test_wheel_radii_and_roll_rates() -> void:
+	var vm := VehicleModelScript.new()
+	# 1) 模拟 GLB 导出的旋转 -90°(Z) 前小后大车轮，验证自动测算半径与真实网格一致
+	var fl := _make_mock_wheel_mesh("WheelFL", 0.2033, 0.24, true)
+	var fr := _make_mock_wheel_mesh("WheelFR", 0.2033, 0.24, true)
+	var rl := _make_mock_wheel_mesh("WheelRL", 0.3531, 0.30, true)
+	var rr := _make_mock_wheel_mesh("WheelRR", 0.3531, 0.30, true)
+	var r_fl: float = vm._measure_wheel_radius(fl, VehicleModelScript.DEFAULT_FRONT_WHEEL_RADIUS)
+	var r_rl: float = vm._measure_wheel_radius(rl, VehicleModelScript.DEFAULT_REAR_WHEEL_RADIUS)
+	_check("wheel.measure_front_radius_rotated_glb", absf(r_fl - 0.2033) < 0.002, "got=%f" % r_fl)
+	_check("wheel.measure_rear_radius_rotated_glb", absf(r_rl - 0.3531) < 0.002, "got=%f" % r_rl)
+
+	# 2) 无网格节点回退到 build_longzhanqi.py 名义半径（前 0.19 / 后 0.33）
+	var empty_front := Node3D.new()
+	empty_front.name = "WheelFL"
+	var empty_rear := Node3D.new()
+	empty_rear.name = "WheelRL"
+	_check("wheel.fallback_front_radius",
+		is_equal_approx(vm._measure_wheel_radius(empty_front, VehicleModelScript.DEFAULT_FRONT_WHEEL_RADIUS), 0.19))
+	_check("wheel.fallback_rear_radius",
+		is_equal_approx(vm._measure_wheel_radius(empty_rear, VehicleModelScript.DEFAULT_REAR_WHEEL_RADIUS), 0.33))
+
+	# 3) _animate 按各轮半径计算独立滚动角速度：前轮应比后轮快 r_rear / r_front 倍，且绕 X 负向滚向前方
+	vm.wheels = [fl, fr, rl, rr]
+	vm.wheel_radii = [
+		vm._measure_wheel_radius(fl, VehicleModelScript.DEFAULT_FRONT_WHEEL_RADIUS),
+		vm._measure_wheel_radius(fr, VehicleModelScript.DEFAULT_FRONT_WHEEL_RADIUS),
+		vm._measure_wheel_radius(rl, VehicleModelScript.DEFAULT_REAR_WHEEL_RADIUS),
+		vm._measure_wheel_radius(rr, VehicleModelScript.DEFAULT_REAR_WHEEL_RADIUS),
+	]
+	var vc := VehicleController.new()
+	vc._model = vm
+	var speed := 10.0
+	var dt := 0.1
+	vc._animate(dt, speed)
+	var expected_front := -speed / 0.2033 * dt
+	var expected_rear := -speed / 0.3531 * dt
+	_check("wheel.front_rolls_at_own_radius", absf(fl.rotation.x - expected_front) < 0.05,
+		"got=%f expected=%f" % [fl.rotation.x, expected_front])
+	_check("wheel.rear_rolls_at_own_radius", absf(rl.rotation.x - expected_rear) < 0.05,
+		"got=%f expected=%f" % [rl.rotation.x, expected_rear])
+	_check("wheel.front_spins_faster_than_rear", absf(fl.rotation.x) > absf(rl.rotation.x) * 1.6,
+		"front=%f rear=%f ratio=%f" % [fl.rotation.x, rl.rotation.x, fl.rotation.x / rl.rotation.x])
+	_check("wheel.rotation_z_preserved", is_equal_approx(fl.rotation.z, -PI * 0.5),
+		"rot_z=%f" % fl.rotation.z)
+
+	for n in [fl, fr, rl, rr, empty_front, empty_rear, vc, vm]:
+		n.free()
 
 func _setup_camera_wall_test() -> void:
 	var arena := _main.get_node("Arena")
