@@ -58,21 +58,7 @@ func _physics_process(delta: float) -> void:
 	drifting = absf(fwd_speed) > 13.0 and absf(input_steer) > 0.55 or \
 		(absf(fwd_speed) > 10.0 and input_brake > 0.1 and absf(input_steer) > 0.35)
 
-	# 纵向动力
-	if input_throttle > 0.01:
-		fwd_speed += ENGINE_ACCEL * input_throttle * delta * (1.0 - clampf(fwd_speed / MAX_SPEED, 0.0, 1.0) * 0.75)
-	if input_brake > 0.01:
-		if fwd_speed > 0.6:
-			fwd_speed -= BRAKE_DECEL * input_brake * delta
-		else:
-			fwd_speed -= ENGINE_ACCEL * 0.65 * input_brake * delta
-	# 阻力与滚动阻力
-	fwd_speed -= fwd_speed * DRAG * delta * 0.12
-	if input_throttle < 0.01 and input_brake < 0.01:
-		fwd_speed = move_toward(fwd_speed, 0.0, ROLL_RESIST * delta)
-	if drifting:
-		fwd_speed = move_toward(fwd_speed, 0.0, 3.2 * delta)
-	fwd_speed = clampf(fwd_speed, -MAX_REVERSE, MAX_SPEED)
+	fwd_speed = _update_forward_speed(fwd_speed, delta)
 
 	# 横向抓地：正常强抓地，漂移时大幅降低形成侧滑
 	var grip := 3.2 if drifting else 11.0
@@ -86,6 +72,21 @@ func _physics_process(delta: float) -> void:
 	velocity = forward * fwd_speed + right * lat_speed + Vector3(0, vy, 0)
 	move_and_slide()
 	_animate(delta, fwd_speed)
+
+func _update_forward_speed(current_speed: float, delta: float) -> float:
+	# 刹车优先于油门：只把速度拉向 0，绝不通过刹车制造负速度。
+	if input_brake > 0.01:
+		current_speed = move_toward(current_speed, 0.0, BRAKE_DECEL * input_brake * delta)
+	elif input_throttle > 0.01:
+		current_speed += ENGINE_ACCEL * input_throttle * delta * (1.0 - clampf(current_speed / MAX_SPEED, 0.0, 1.0) * 0.75)
+	else:
+		current_speed = move_toward(current_speed, 0.0, ROLL_RESIST * delta)
+
+	# 阻力、漂移减速与速度边界。当前版本没有独立倒车输入，因此禁止负速度。
+	current_speed -= current_speed * DRAG * delta * 0.12
+	if drifting:
+		current_speed = move_toward(current_speed, 0.0, 3.2 * delta)
+	return clampf(current_speed, 0.0, MAX_SPEED)
 
 func _read_key_steer() -> float:
 	var steer := 0.0
