@@ -77,19 +77,19 @@ func _build_placeholder() -> void:
 		["WheelRL", Vector3(-1.0, 0.33, 1.22), 0.33, false],
 		["WheelRR", Vector3(1.0, 0.33, 1.22), 0.33, false],
 	]
-	for def in wheel_defs:
-		var pos: Vector3 = def[1]
-		var r: float = def[2]
+	for wheel_def in wheel_defs:
+		var pos: Vector3 = wheel_def[1]
+		var r: float = wheel_def[2]
 		var parent_node: Node3D = body_root
-		if def[3]:
+		if wheel_def[3]:
 			var pivot := Node3D.new()
-			pivot.name = String(def[0]) + "_Pivot"
+			pivot.name = String(wheel_def[0]) + "_Pivot"
 			pivot.position = pos
 			body_root.add_child(pivot)
 			parent_node = pivot
 			front_pivots.append(pivot)
 		var mi := MeshInstance3D.new()
-		mi.name = def[0]
+		mi.name = wheel_def[0]
 		var cm := CylinderMesh.new()
 		cm.top_radius = r
 		cm.bottom_radius = r

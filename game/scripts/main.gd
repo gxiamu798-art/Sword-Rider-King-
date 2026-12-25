@@ -70,11 +70,10 @@ func _physics_process(_delta: float) -> void:
 	_saw_drift = _saw_drift or player.drifting
 	if player.drifting:
 		_max_drift_lat = maxf(_max_drift_lat, absf(player.lateral_speed_ms))
-	if player._model and player._model.blade:
+	if _tick > 1 and player._model and player._model.blade:
 		# 持续累计“曾经转过足够角度”，避免直接对比首尾角度因 2π 回绕造成假 FAIL
-		if _blade_y0 != 0.0 or _tick > 2:
-			_blade_moved = _blade_moved or absf(angle_difference(_blade_y0, player._model.blade.rotation.y)) > 0.5
-	if player._model and player._model.wheels.size() > 0 and _tick > 1:
+		_blade_moved = _blade_moved or absf(angle_difference(_blade_y0, player._model.blade.rotation.y)) > 0.5
+	if _tick > 1 and player._model and player._model.wheels.size() > 0:
 		_wheel_moved = _wheel_moved or absf(angle_difference(_wheel_x0, player._model.wheels[0].rotation.x)) > 0.5
 	if _tick == 1:
 		player.set_touch_throttle(true)
