@@ -1,52 +1,88 @@
-# Sword Rider King｜3D 战车竞技游戏
+# Sword Rider King
 
-**Sword Rider King** 是一款以动画《铁甲威虫之骑刃王》为灵感的 3D 战车竞技游戏个人开发项目。项目采用 **Godot 4.8** 构建，面向 **Android 移动平台**，以战车驾驶、近距离竞技战斗和可扩展的车辆系统为核心，逐步建立从车辆建模、物理控制到战斗交互的完整游戏原型。
+**An open-source 3D armored vehicle combat game built with Godot.**
 
-> 本项目目前处于持续开发阶段。仓库中的功能、资源与测试状态以实际提交内容为准；规划中的特性不代表已经实现。
+Sword Rider King is an independent, community-oriented game development project focused on high-impact vehicle combat, responsive driving, modular 3D machines, and expandable gameplay systems. The initial target is Android, with Godot 4.8 as the current engine.
 
-## 项目目标
+The project takes inspiration from the visual language and vehicle-combat concept of *The Beetle King (铁甲威虫之骑刃王)*. The long-term goal is to build a polished, accessible game that players can enjoy and that developers, artists, designers, and testers can help improve.
 
-- **战车驾驶：** 实现自由方向操控、加速、制动、转向与车辆动态反馈。
-- **竞技战斗：** 围绕战刃攻击、冲刺、走位和对抗交互构建核心战斗循环。
-- **3D 车辆资产：** 采用模块化建模思路组织车身、装甲、车轮、驾驶舱及战斗部件，便于独立调整与动画控制。
-- **移动端体验：** 面向 Android 横屏操作设计输入界面，并持续优化性能、操控响应和运行稳定性。
-- **可扩展架构：** 将车辆控制、战斗逻辑、界面与资源管理尽可能解耦，为后续增加车辆、竞技场和游戏模式保留空间。
+> **Development status:** Work in progress. This repository may contain incomplete systems and experimental assets. Planned features are not claims of completed functionality. Check the latest releases and test reports for verified status.
 
-## 技术方案
+## Vision
 
-| 模块 | 技术 / 方向 |
+Build an exciting 3D vehicle-combat game around a simple promise:
+
+**Drive hard. Fight smart. Build your machine.**
+
+The experience is intended to combine:
+
+- **Skill-based driving** — responsive steering, acceleration, braking, drifting, and vehicle handling.
+- **Impactful combat** — blade attacks, boosts, positioning, collisions, and readable combat feedback.
+- **Distinct vehicles** — recognizable silhouettes, modular components, and meaningful vehicle characteristics.
+- **Player expression** — room for vehicle customization, alternative configurations, and eventually community-created content.
+- **Accessible play** — mobile-first controls and performance-conscious rendering, with broader platform support considered as the project matures.
+
+## Current development focus
+
+The first milestone is a stable, enjoyable single-player prototype. Scope will expand only after the driving and combat foundations are reliable.
+
+1. Vehicle controller and touch controls.
+2. One complete, high-quality 3D vehicle.
+3. A test arena with camera, collision, and basic opponent behavior.
+4. A complete 1v1 training match loop.
+5. Performance, usability, and Android device testing.
+
+Online multiplayer, large-scale progression, and extensive vehicle collections are not first-milestone commitments.
+
+## Technology
+
+| Area | Current choice |
 | --- | --- |
-| 游戏引擎 | Godot 4.8 |
-| 主要脚本 | GDScript |
-| 目标平台 | Android |
-| 游戏视角 | 3D 横屏战车竞技 |
-| 车辆资产 | Blender 建模，GLB / glTF 导入 |
-| 当前原型方向 | 单机 1v1 训练场 |
+| Engine | Godot 4.8 |
+| Gameplay code | GDScript |
+| Initial platform | Android |
+| 3D asset pipeline | Blender → GLB / glTF → Godot |
+| Initial game mode | Single-player 1v1 training prototype |
 
-## 核心玩法方向
+Technology choices may evolve when testing demonstrates a clear benefit.
 
-1. **驾驶系统：** 左侧虚拟摇杆控制方向，右侧操作区负责加速、制动及战斗功能。
-2. **战斗系统：** 以战刃攻击、冲刺、位置争夺和战术走位为主要设计方向。
-3. **车辆系统：** 支持车辆部件的独立建模、配置与运动控制。
-4. **训练模式：** 优先完成单机训练场和基础对抗，再逐步扩展内容。
+## Open-source collaboration
 
-## 开发原则与资料规范
+This project aims to welcome contributions beyond programming. Useful contributions can include:
 
-- 区分原作中明确展示的信息、可查证的二手资料，以及项目自身的设计推断。
-- 对未经证实的车辆尺寸、质量、动力参数、速度和碰撞数据，不将推测描述为官方设定。
-- 车辆外观研究以现有多角度参考资料为依据；无法确认的结构明确标注为待核实。
-- 优先保证核心驾驶与战斗逻辑的可测试性，再扩展视觉效果和内容规模。
-- 测试报告应区分静态检查、自动化测试、引擎运行测试和 Android 真机验证，不以其中一项替代其他验证。
+- Gameplay code, bug fixes, and performance improvements.
+- 3D modeling, materials, animation, VFX, and sound.
+- Vehicle handling, combat design, and balance testing.
+- Android device testing and reproducible bug reports.
+- Documentation, tutorials, translations, and project promotion.
 
-## 项目文档
+Before contributing, please check the project roadmap and open issues. Changes should be focused, testable, and accompanied by clear notes about what was verified.
 
-- [原作研究总览](docs/original_research.md)
-- [人物资料](docs/characters.md)
-- [骑刃王资料](docs/vehicles.md)
-- [战斗规则与游戏化](docs/combat_rules.md)
-- [视觉参考与取材方法](docs/visual_references.md)
-- [游戏设计原则](docs/game_design_rules.md)
+### Development standards
 
-## 版权与声明
+- Keep experimental work on feature branches; do not push unreviewed changes directly to the stable branch.
+- Separate confirmed behavior from proposed or unfinished features.
+- Report whether a change passed static inspection, automated tests, Godot runtime tests, or real-device tests.
+- Include reproduction steps and logs when reporting bugs.
+- Avoid adding large dependencies or changing core architecture without prior discussion.
 
-《铁甲威虫之骑刃王》及其角色、名称、战车设计、美术、动画画面和音乐等相关知识产权归相应权利人所有。本项目为独立开发与学习研究项目，并非官方作品，也不代表已获得相关授权。若计划公开发行、商业化或使用受版权保护的素材，应事先确认权利状态并取得必要授权。
+## Project documentation
+
+- [Original work research](docs/original_research.md)
+- [Character reference](docs/characters.md)
+- [Vehicle reference](docs/vehicles.md)
+- [Combat rules and game design](docs/combat_rules.md)
+- [Visual references and research methods](docs/visual_references.md)
+- [Game design principles](docs/game_design_rules.md)
+
+## Licensing and intellectual property
+
+The source-code license and asset-licensing policy must be clearly established before the project is presented as a fully licensed open-source release. Until a license is added to the repository, all rights to the project code remain reserved by their respective authors; do not assume that code may be reused under an open-source license.
+
+*The Beetle King*, its characters, names, vehicle designs, artwork, animation footage, and music may be protected by third-party intellectual-property rights. This is an independent, unofficial project and is not endorsed by or affiliated with the original rights holders. Open-sourcing this repository does not grant permission to redistribute third-party protected material. Any public release or commercial use involving such material requires appropriate rights clearance.
+
+## Join the project
+
+If you are interested in helping build an open, community-driven 3D vehicle-combat game, start by exploring the code, reviewing the issues, and sharing specific feedback.
+
+**The goal is not just to publish source code. It is to build a game worth playing — together.**
