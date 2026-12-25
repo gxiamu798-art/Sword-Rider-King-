@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3 uid="uid://swordriderkingarena"]
+[gd_scene load_steps=8 format=3 uid="uid://swordriderkingarena"]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/arena.gd" id="2"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/vehicle_model.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="5"]
 [ext_resource type="Script" path="res://scripts/hud.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/vehicle_combatant.gd" id="7"]
 
 [sub_resource type="BoxShape3D" id="BoxShape_player"]
 size = Vector3(2.54, 1.6, 5.0)
@@ -19,6 +20,9 @@ script = ExtResource("2")
 [node name="Player" type="CharacterBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 18)
 script = ExtResource("3")
+
+[node name="Combatant" type="Node" parent="Player"]
+script = ExtResource("7")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Player"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.80, 0)
