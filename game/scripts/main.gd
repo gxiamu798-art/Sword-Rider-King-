@@ -12,6 +12,8 @@ var _saw_drift := false
 var _start_yaw := 0.0
 var _blade_y0 := 0.0
 var _wheel_x0 := 0.0
+var _wheel_dir_ok := false
+var _pitch_accel_ok := false
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -70,6 +72,12 @@ func _physics_process(_delta: float) -> void:
 		if player._model and player._model.wheels.size() > 0:
 			_wheel_x0 = player._model.wheels[0].rotation.x
 	elif _tick == 90:
+		# 前进阶段：车轮绕 X 应负转（车头 -Z 前进滚动），加速俯仰应抬头为正
+		if player._model and player._model.wheels.size() > 0:
+			_wheel_dir_ok = player._model.wheels[0].rotation.x < _wheel_x0 - 0.5 or \
+				angle_difference(_wheel_x0, player._model.wheels[0].rotation.x) < -0.5
+		if player._model and player._model.body_root:
+			_pitch_accel_ok = player._model.body_root.rotation.x > 0.005
 		player.set_touch_steer(1.0, true)  # 高速大转向触发漂移
 	elif _tick == 210:
 		player.set_touch_throttle(false)
@@ -89,6 +97,17 @@ func _physics_process(_delta: float) -> void:
 		$HUD._reset_stick()
 		var multi_ok: bool = player._any_source("throttle")
 		player.set_touch_throttle(false, "button")
+		# 第一批断言：三按钮多指同时按住，释放一指不清除其他来源
+		$HUD.simulate_button_touch("加速", 11, true)
+		$HUD.simulate_button_touch("刹车", 12, true)
+		$HUD.simulate_button_touch("战刃", 13, true)
+		var btn_all: bool = player._any_source("throttle") and player._any_source("brake") and player._any_source("blade")
+		$HUD.simulate_button_touch("加速", 11, false)
+		var btn_release_ok: bool = not player._any_source("throttle") and player._any_source("brake") and player._any_source("blade")
+		$HUD.simulate_button_touch("刹车", 12, false)
+		$HUD.simulate_button_touch("战刃", 13, false)
+		var pitch_brake_ok: bool = player._model != null and player._model.body_root != null \
+			and player._model.body_root.rotation.x < -0.005
 		# 修复断言4：摇杆旋钮在视口内且与底座同心（锚点坐标修复）
 		var knob_c: Vector2 = $HUD._stick_knob.get_global_rect().get_center()
 		var base_c: Vector2 = $HUD._stick_base.get_global_rect().get_center()
@@ -109,11 +128,15 @@ func _physics_process(_delta: float) -> void:
 		if player._model and player._model.blade:
 			blade_ok = absf(angle_difference(_blade_y0, player._model.blade.rotation.y)) > 0.5
 		var ok: bool = _max_speed > 14.0 and turned > 0.5 and player.speed_ms < -2.0 \
-			and _saw_drift and grounded and stick_on and stick_reset and multi_ok and hud_ok and heading_ok and blade_ok and wheel_ok
+			and _saw_drift and grounded and stick_on and stick_reset and multi_ok and hud_ok and heading_ok and blade_ok and wheel_ok \
+			and btn_all and btn_release_ok and _wheel_dir_ok and _pitch_accel_ok and pitch_brake_ok
 		print("SELFTEST max_speed=", snappedf(_max_speed, 0.1), " turned_rad=", snappedf(turned, 0.01),
 			" drift=", _saw_drift, " final_speed=", snappedf(player.speed_ms, 0.1),
 			" pos=", player.global_position, " grounded=", grounded,
 			" stick_on=", stick_on, " stick_reset=", stick_reset, " multi=", multi_ok,
 			" hud_knob_centered=", hud_ok, " heading_front_negz=", heading_ok,
-			" blade_rot_y=", blade_ok, " wheel_rot_x=", wheel_ok, " result=", "PASS" if ok else "FAIL")
+			" blade_rot_y=", blade_ok, " wheel_rot_x=", wheel_ok,
+			" btn_all=", btn_all, " btn_release=", btn_release_ok,
+			" wheel_dir=", _wheel_dir_ok, " pitch_accel=", _pitch_accel_ok,
+			" pitch_brake=", pitch_brake_ok, " result=", "PASS" if ok else "FAIL")
 		get_tree().quit(0 if ok else 1)

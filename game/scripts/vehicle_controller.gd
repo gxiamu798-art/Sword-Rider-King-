@@ -130,7 +130,8 @@ func set_touch_blade(pressed: bool, source: String = "button") -> void:
 func _animate(delta: float, fwd_speed: float) -> void:
 	if _model == null:
 		return
-	_wheel_angle += fwd_speed / 0.42 * delta
+	# 车头朝 -Z：右手系绕 +X 负向旋转使车轮顶部向 -Z 前滚
+	_wheel_angle -= fwd_speed / 0.42 * delta
 	for w in _model.wheels:
 		w.rotation.x = _wheel_angle
 	for p in _model.front_pivots:
@@ -150,5 +151,6 @@ func _animate(delta: float, fwd_speed: float) -> void:
 	if _model.body_root:
 		var target_roll := input_steer * clampf(absf(fwd_speed) / MAX_SPEED, 0.0, 1.0) * 0.035
 		_model.body_root.rotation.z = lerpf(_model.body_root.rotation.z, target_roll, clampf(8.0 * delta, 0.0, 1.0))
-		var target_pitch := clampf(-input_throttle * 0.03 + input_brake * 0.04, -0.05, 0.06)
+		# 车头朝 -Z：右手系绕 +X 正向抬头（加速后仰），负向点头（刹车前倾）
+		var target_pitch := clampf(input_throttle * 0.03 - input_brake * 0.04, -0.06, 0.05)
 		_model.body_root.rotation.x = lerpf(_model.body_root.rotation.x, target_pitch, clampf(8.0 * delta, 0.0, 1.0))
