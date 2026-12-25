@@ -2,7 +2,7 @@ extends CharacterBody3D
 class_name VehicleController
 ## 玩家战车驾驶：CharacterBody3D 街机物理。
 ## 选型理由：漂移/抓地需要可控的横向速度衰减模型，CharacterBody3D 确定性强、
-## 不会像 RigidBody3D 那样翻车穿墙，适合擂台对撞原型；碰撞推挤后续用速度交换实现。
+## 不会像 RigidBody3D 那样翻车穿墙，适合擂台对撞原型；车辆对撞通过独立战斗组件计算损伤和冲量。
 
 const MAX_SPEED := 30.0
 const MAX_REVERSE := 11.0
