@@ -104,10 +104,10 @@ ch.append(box("ShieldTrim",(0,1.90,0.60),(1.05,0.05,0.06),SILVER,bevel=0.01))
 ch.append(box("ShieldTrimLow",(0,1.90,0.20),(1.25,0.05,0.06),SILVER,bevel=0.01))
 for sx in (-1,1):
     # 红锥形双爪：向内收拢，银/黑/金环
-    ch.append(cone("FrontClawCone",(sx*0.76,2.04,0.34),0.20,0.015,0.82,RED,rot=(-98,0,sx*20)))
-    ch.append(cyl("ClawRingSilver",(sx*0.92,1.78,0.36),0.24,0.14,SILVER,rot=(90,0,0),verts=20))
-    ch.append(cyl("ClawRingBlack",(sx*0.88,1.92,0.36),0.22,0.07,BLACK,rot=(90,0,0),verts=20))
-    ch.append(cyl("ClawRingGold",(sx*0.86,1.96,0.36),0.165,0.045,GOLD,rot=(90,0,0),verts=20))
+    ch.append(cone("FrontClawCone",(sx*0.80,2.22,0.34),0.27,0.015,1.15,RED,rot=(-98,0,sx*16)))
+    ch.append(cyl("ClawRingSilver",(sx*0.95,1.86,0.36),0.31,0.18,SILVER,rot=(90,0,0),verts=20))
+    ch.append(cyl("ClawRingBlack",(sx*0.92,2.02,0.36),0.28,0.09,BLACK,rot=(90,0,0),verts=20))
+    ch.append(cyl("ClawRingGold",(sx*0.90,2.08,0.36),0.22,0.06,GOLD,rot=(90,0,0),verts=20))
     ch.append(box("ClawMount",(sx*0.95,1.62,0.58),(0.30,0.28,0.14),BLACK,bevel=0.02))
     ch.append(box("BumperStripe",(sx*0.72,1.82,0.30),(0.34,0.06,0.12),SILVER,rot=(0,0,sx*18),bevel=0.02))
 # 尾部红爪包围
@@ -133,23 +133,28 @@ for i in range(7):
 ch.append(box("RearGrilleFrame",(0,-2.28,0.66),(1.0,0.04,0.44),DARK,bevel=0.01))
 join(ch,"Chassis")
 
-# ---------- 战刃圆盘（水平旋转，独立节点） ----------
+# ---------- 战刃轮盘（水平旋转，独立节点） ----------
+# v6：龙牙刃只有四片。薄基座藏在装甲与底盘之间，只露银边/金边；4片刃明显可数
 bl=[]
-bl.append(cyl("Disc",(0,0,0),1.24,0.18,SILVER,verts=36))
-bl.append(cyl("DiscTop",(0,0,0.10),0.92,0.06,SILVER,verts=36))
-bl.append(cyl("DiscHub",(0,0,0.13),0.34,0.10,RED,verts=24))
-bl.append(cyl("DiscCore",(0,0,0.19),0.16,0.06,GOLD,verts=20))
-for k in range(12):
-    a=math.radians(k*30)
-    bl.append(box("DiscTooth",(math.sin(a)*1.16,math.cos(a)*1.16,0),(0.30,0.22,0.19),SILVER,rot=(0,0,-math.degrees(a)),bevel=0.02))
-    bl.append(box("DiscGroove",(math.sin(a+0.13)*0.95,math.cos(a+0.13)*0.95,0.10),(0.05,0.4,0.03),DARK,rot=(0,0,-math.degrees(a)),bevel=0.005))
-# 圆盘刃口分段：16段交替银/深灰 + 尖齿
-for k in range(16):
-    a=math.radians(k*22.5)
-    bl.append(box("RimSeg",(math.sin(a)*1.22,math.cos(a)*1.22,0),(0.44,0.14,0.20),SILVER,rot=(0,0,-math.degrees(a)),bevel=0.015))
-    bl.append(box("RimGroove",(math.sin(a+0.196)*1.24,math.cos(a+0.196)*1.24,0.105),(0.04,0.16,0.02),DARK,rot=(0,0,-math.degrees(a)),bevel=0.004))
-bl.append(cyl("DiscRing",(0,0,0.115),0.68,0.025,DARK,verts=36))
-blade=join(bl,"BladeRotor"); blade.location=(0,0.50,0.78)
+bl.append(cyl("DiscBase",(0,0,0),1.02,0.07,SILVER,verts=40))
+bl.append(cyl("DiscGoldRim",(0,0,-0.045),1.06,0.035,GOLD,verts=40))
+bl.append(cyl("DiscHub",(0,0,0.06),0.30,0.08,RED,verts=24))
+bl.append(cyl("DiscCore",(0,0,0.11),0.15,0.05,GOLD,verts=20))
+# 四片龙牙刃：楔形刃片，根部宽、刃尖外伸，90度均布
+for k in range(4):
+    a=math.radians(k*90+45)
+    ca,sa=math.cos(a),math.sin(a)
+    # 刃片平面轮廓（径向-切向坐标），尖端半径1.24（直径2.48<=碰撞盒2.54）
+    prof=[(0.55,-0.30),(1.02,-0.34),(1.24,-0.05),(1.24,0.10),(0.98,0.30),(0.55,0.26)]
+    pts=[(r*ca-t*sa, r*sa+t*ca) for r,t in prof]
+    bl.append(prism_xy("DragonBlade%d"%k,pts,0.02,0.055,SILVER))
+    # 刃口金边
+    prof2=[(1.02,-0.34),(1.24,-0.05),(1.24,0.10),(1.10,0.22),(0.96,0.05)]
+    pts2=[(r*ca-t*sa, r*sa+t*ca) for r,t in prof2]
+    bl.append(prism_xy("BladeEdge%d"%k,pts2,0.055,0.02,GOLD))
+    # 刃面刻槽
+    bl.append(box("BladeGroove",(0.82*ca,0.82*sa,0.055),(0.05,0.42,0.02),DARK,rot=(0,0,math.degrees(a)-90),bevel=0.004))
+blade=join(bl,"BladeRotor"); blade.location=(0,0.50,0.72)
 
 # ---------- 上层装甲 ----------
 up=[]
