@@ -9,6 +9,7 @@ class_name VehicleModel
 ## 造型按用户提供的动画与多角度参考图重做，见 docs/longzhanqi_reference.md。
 
 const MODEL_PATH := "res://assets/vehicles/longzhanqi.glb"
+const DEFAULT_AURA_POS := Vector3(0.0, 0.78, -0.50)  # 回退值：build_longzhanqi.py (0,0.50,0.78) -> Godot (0,0.78,-0.50)
 
 var wheels: Array[Node3D] = []
 var front_pivots: Array[Node3D] = []
@@ -46,6 +47,19 @@ func _ready() -> void:
 		push_error("龙战骑模型不完整: 车轮 %d/4 枢轴 %d/2 战刃 %s" % [wheels.size(), front_pivots.size(), "有" if blade else "缺"])
 	_build_aura()
 
+func get_blade_local_position() -> Vector3:
+	if blade == null or body_root == null:
+		return DEFAULT_AURA_POS
+	var xf := Transform3D.IDENTITY
+	var cur: Node = blade
+	while cur != null and cur != body_root:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	if cur != body_root:
+		return DEFAULT_AURA_POS
+	return xf.origin
+
 func _build_aura() -> void:
 	# 气浪环（攻击时显形，程序生成，不在 GLB 内）
 	aura = MeshInstance3D.new()
@@ -64,8 +78,8 @@ func _build_aura() -> void:
 	m.emission_energy_multiplier = 1.6
 	torus.material = m
 	aura.mesh = torus
-	# 战刃圆盘中心（与 GLB BladeRotor 一致：Blender (0,0.42,0.80) -> Godot (0,0.80,-0.42)）
+	# 优先引用 BladeRotor 节点在 body_root 下的本地坐标（保持兄弟节点关系，避免随战刃重复自转）
 	# TorusMesh 默认躺在 XZ 平面，正好水平环绕圆盘战刃
-	aura.position = Vector3(0, 0.78, -0.50)
+	aura.position = get_blade_local_position()
 	aura.visible = false
 	body_root.add_child(aura)

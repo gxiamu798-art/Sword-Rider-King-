@@ -16,6 +16,11 @@ var _wheel_dir_ok := false
 var _pitch_accel_ok := false
 
 func _ready() -> void:
+	var arena := $Arena
+	var rig := $CameraRig
+	if arena and rig:
+		rig.bounds_half_size = Vector2(arena.ARENA_HALF_X - 1.2, arena.ARENA_HALF_Z - 1.2)
+		rig._snap()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture="):
 			_capture_path = arg.trim_prefix("--capture=")
@@ -26,18 +31,15 @@ func _ready() -> void:
 			_start_yaw = $Player.rotation.y
 		if arg == "--capture-closeup":
 			# 近距离侧面机位，验证四轮接地
-			var rig := $CameraRig
-			rig.set_process(false)
+			rig.set_physics_process(false)
 			var cam := $CameraRig/Camera3D
 			rig.global_position = $Player.global_position + Vector3(7.5, 1.6, 0)
 			cam.look_at($Player.global_position + Vector3(0, 0.55, 0), Vector3.UP)
 		if arg == "--capture-stick":
-			# 模拟摇杆右上推 + 右手加速/战刃按钮按下（多点触控状态截图）
+			# 模拟摇杆右上推 + 右手加速/战刃按钮按下（走真实多点触控路径）
 			$HUD.simulate_stick(0.75, -0.65)
-			$Player.set_touch_throttle(true, "button")
-			$Player.set_touch_blade(true, "button")
-			for name in ["加速", "战刃"]:
-				$HUD._buttons[name].button_pressed = true
+			$HUD.simulate_button_touch("加速", 91, true)
+			$HUD.simulate_button_touch("战刃", 92, true)
 		if arg == "--autodrive":
 			var player := $Player
 			player.set_touch_throttle(true)
@@ -74,8 +76,7 @@ func _physics_process(_delta: float) -> void:
 	elif _tick == 90:
 		# 前进阶段：车轮绕 X 应负转（车头 -Z 前进滚动），加速俯仰应抬头为正
 		if player._model and player._model.wheels.size() > 0:
-			_wheel_dir_ok = player._model.wheels[0].rotation.x < _wheel_x0 - 0.5 or \
-				angle_difference(_wheel_x0, player._model.wheels[0].rotation.x) < -0.5
+			_wheel_dir_ok = player._model.wheels[0].rotation.x < _wheel_x0 - 0.5
 		if player._model and player._model.body_root:
 			_pitch_accel_ok = player._model.body_root.rotation.x > 0.005
 		player.set_touch_steer(1.0, true)  # 高速大转向触发漂移
@@ -118,8 +119,6 @@ func _physics_process(_delta: float) -> void:
 		var blade_ok := false
 		var wheel_ok := false
 		if player._model and player._model.wheels.size() == 4:
-			heading_ok = player._model.wheels[0].global_position.z != player._model.wheels[2].global_position.z \
-				and player._model.blade != null
 			# 用模型本地坐标判定前后（不受车体转向影响）
 			var fl: Vector3 = player.to_local(player._model.wheels[0].global_position)
 			var rl: Vector3 = player.to_local(player._model.wheels[2].global_position)
