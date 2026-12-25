@@ -137,13 +137,13 @@ func _animate(delta: float, fwd_speed: float) -> void:
 	var target := 46.0 if input_blade else 7.0
 	_blade_speed = lerpf(_blade_speed, target, clampf(6.0 * delta, 0.0, 1.0))
 	if _model.blade:
-		_model.blade.rotate_z(_blade_speed * delta)
+		_model.blade.rotate_y(_blade_speed * delta)  # 圆盘战刃水平旋转
 	if _model.aura:
 		_model.aura.visible = input_blade
 		if input_blade:
 			var s := 1.0 + 0.10 * sin(Time.get_ticks_msec() * 0.03)
 			_model.aura.scale = Vector3(s, 1.0, s)
-			_model.aura.rotation_degrees.z -= 260.0 * delta
+			_model.aura.rotation_degrees.y -= 260.0 * delta
 	# 车身侧倾/俯仰反馈
 	if _model.body_root:
 		var target_roll := input_steer * clampf(absf(fwd_speed) / MAX_SPEED, 0.0, 1.0) * 0.035

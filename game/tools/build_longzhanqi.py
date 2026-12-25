@@ -1,491 +1,181 @@
-"""龙战骑 3D 模型构建脚本（Blender 4.2 Python）。
-坐标约定：Blender X=宽, Y=长（车头 +Y）, Z=上；glTF 导出后 Godot 车头为 -Z。
-造型依据见 docs/longzhanqi_reference.md：红车身/金色4片战刃/龙形车头为画面推断级，
-具体曲面与分件为游戏原创补充，待官方截图采集后修正。
-运行: blender -b --factory-startup -noaudio --python build_longzhanqi.py
-"""
-import bpy, bmesh, math, os
+import bpy, math, os
 from mathutils import Vector
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT_DIR = os.path.join(ROOT, "assets", "vehicles")
-os.makedirs(OUT_DIR, exist_ok=True)
-
 bpy.ops.wm.read_factory_settings(use_empty=True)
-scene = bpy.context.scene
-scene.unit_settings.system = 'METRIC'
+OUT="/home/hatch/workspace/qirenwang-research/game"
+MATS={}
+def mat(name,rgb,metal=0.35,rough=0.35):
+    m=bpy.data.materials.new(name); m.use_nodes=True
+    b=m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value=(*rgb,1)
+    b.inputs["Metallic"].default_value=metal
+    b.inputs["Roughness"].default_value=rough
+    MATS[name]=m; return m
+RED=mat("RedArmor",(0.72,0.02,0.02),0.25,0.28)
+DRED=mat("DarkRed",(0.42,0.01,0.01),0.25,0.35)
+GOLD=mat("Gold",(0.95,0.62,0.05),0.85,0.25)
+SILVER=mat("Silver",(0.78,0.80,0.84),0.9,0.22)
+WHITE=mat("WhiteArmor",(0.92,0.93,0.95),0.4,0.3)
+DARK=mat("DarkChassis",(0.08,0.09,0.10),0.3,0.6)
+BLACK=mat("Black",(0.02,0.02,0.02),0.2,0.5)
+BLUE=mat("BlueWheel",(0.02,0.10,0.85),0.2,0.4)
+YELLOW=mat("YellowPlate",(0.98,0.78,0.04),0.5,0.3)
 
-# ---------- 材质 ----------
-def mat(name, color, metallic=0.1, roughness=0.5, emission=0.0):
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
-    bsdf = m.node_tree.nodes["Principled BSDF"]
-    bsdf.inputs["Base Color"].default_value = (*color, 1.0)
-    bsdf.inputs["Metallic"].default_value = metallic
-    bsdf.inputs["Roughness"].default_value = roughness
-    if emission > 0:
-        bsdf.inputs["Emission Color"].default_value = (*color, 1.0)
-        bsdf.inputs["Emission Strength"].default_value = emission
-    return m
-
-RED    = mat("Paint_Red",    (0.62, 0.035, 0.03), 0.35, 0.32)
-DARKRED= mat("Paint_DarkRed",(0.30, 0.02, 0.02),  0.35, 0.42)
-GOLD   = mat("Metal_Gold",   (0.85, 0.55, 0.12),  0.95, 0.28)
-SILVER = mat("Metal_Silver", (0.62, 0.65, 0.70),  0.95, 0.32)
-BLACK  = mat("Trim_Black",   (0.03, 0.03, 0.04),  0.20, 0.62)
-RUBBER = mat("Tire_Rubber",  (0.015,0.015,0.018), 0.0,  0.92)
-GLASS  = mat("Canopy_Glass", (0.02, 0.05, 0.09),  0.85, 0.12)
-EYE    = mat("Light_Eye",    (1.0, 0.72, 0.15),   0.0,  0.4, emission=2.2)
-TAIL   = mat("Light_Tail",   (1.0, 0.08, 0.05),   0.0,  0.4, emission=1.8)
-CREAM  = mat("Teeth_Cream",  (0.92, 0.88, 0.78),  0.05, 0.5)
-
-def finish(obj, material=None, smooth=True, bevel=0.0):
-    if material:
-        obj.data.materials.append(material)
-    if smooth and obj.type == 'MESH':
-        for p in obj.data.polygons:
-            p.use_smooth = True
-    if bevel > 0 and obj.type == 'MESH':
-        mod = obj.modifiers.new("bev", 'BEVEL')
-        mod.width = bevel
-        mod.segments = 2
-        mod.limit_method = 'ANGLE'
-    return obj
-
-def apply_mods(obj):
-    bpy.context.view_layer.objects.active = obj
-    for m in list(obj.modifiers):
-        try:
-            bpy.ops.object.modifier_apply(modifier=m.name)
-        except Exception:
-            obj.modifiers.remove(m)
-
-def join_objs(objs, name):
-    objs = [o for o in objs if o and o.type == 'MESH']
-    for o in objs:
-        apply_mods(o)
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in objs:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    bpy.ops.object.join()
-    joined = bpy.context.active_object
-    joined.name = name
-    return joined
-
-def set_origin(obj, loc):
-    bpy.context.scene.cursor.location = loc
-    bpy.ops.object.select_all(action='DESELECT')
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
-
-# ---------- 几何工具 ----------
-def loft(name, sections, material, ring_pts=22, cap=True):
-    """sections: [(y, half_width, z_center, half_height, power)] 超椭圆截面放样。"""
-    verts, faces = [], []
-    for (y, hw, zc, hh, pw) in sections:
-        for i in range(ring_pts):
-            a = 2 * math.pi * i / ring_pts
-            c, s = math.cos(a), math.sin(a)
-            x = hw * math.copysign(abs(c) ** pw, c)
-            z = zc + hh * math.copysign(abs(s) ** pw, s)
-            verts.append((x, y, z))
-    n = ring_pts
-    for j in range(len(sections) - 1):
-        for i in range(n):
-            a, b = j * n + i, j * n + (i + 1) % n
-            faces.append((a, b, b + n, a + n))
-    if cap:
-        for j, flip in ((0, True), (len(sections) - 1, False)):
-            y, hw, zc, hh, pw = sections[j]
-            ci = len(verts)
-            verts.append((0, y, zc))
-            for i in range(n):
-                a, b = j * n + i, j * n + (i + 1) % n
-                faces.append((ci, b, a) if flip else (ci, a, b))
-    me = bpy.data.meshes.new(name)
-    me.from_pydata(verts, [], faces)
-    me.update()
-    obj = bpy.data.objects.new(name, me)
-    bpy.context.collection.objects.link(obj)
-    return finish(obj, material)
-
-def tube(name, points, radius, material, taper=0.0):
-    cu = bpy.data.curves.new(name, 'CURVE')
-    cu.dimensions = '3D'
-    cu.bevel_depth = radius
-    cu.bevel_resolution = 4
-    cu.resolution_u = 24
-    sp = cu.splines.new('BEZIER')
-    sp.bezier_points.add(len(points) - 1)
-    for bp, p in zip(sp.bezier_points, points):
-        bp.co = p
-        bp.handle_left_type = bp.handle_right_type = 'AUTO'
-    obj = bpy.data.objects.new(name, cu)
-    bpy.context.collection.objects.link(obj)
-    bpy.context.view_layer.objects.active = obj
-    obj.select_set(True)
-    bpy.ops.object.convert(target='MESH')
-    obj = bpy.context.active_object
-    obj.name = name
-    if taper:
-        # 沿 Y 方向线性收细（角/爪类）
-        ys = [v.co.y for v in obj.data.vertices]
-        ymin, ymax = min(ys), max(ys)
-        for v in obj.data.vertices:
-            t = (v.co.y - ymin) / max(ymax - ymin, 1e-6)
-            s = 1.0 - taper * t
-            v.co.x *= s
-            v.co.z = v.co.z * s + (1 - s) * 0.0
-    return finish(obj, material)
-
-def rbox(name, loc, size, material, rot=(0, 0, 0), bevel=0.04):
-    bpy.ops.mesh.primitive_cube_add(location=loc, rotation=tuple(math.radians(r) for r in rot))
-    o = bpy.context.active_object
-    o.name = name
-    o.dimensions = size
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    return finish(o, material, bevel=min(bevel, min(size) * 0.45))
-
-def ellipsoid(name, loc, scale, material, rot=(0, 0, 0)):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, location=loc,
-                                         rotation=tuple(math.radians(r) for r in rot))
-    o = bpy.context.active_object
-    o.name = name
-    o.scale = scale
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    return finish(o, material)
-
-def cylinder(name, loc, radius, depth, material, rot=(0, 0, 0), verts=24):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=depth,
-                                        location=loc, rotation=tuple(math.radians(r) for r in rot))
-    o = bpy.context.active_object
-    o.name = name
-    return finish(o, material, bevel=0.012)
-
-def cone(name, loc, r1, r2, depth, material, rot=(0, 0, 0)):
-    bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=r1, radius2=r2, depth=depth,
-                                    location=loc, rotation=tuple(math.radians(r) for r in rot))
-    o = bpy.context.active_object
-    o.name = name
-    return finish(o, material)
-
-def extrude_xz(name, outline, y_center, thickness, material, bevel=0.015):
-    """outline: [(x,z)...] 在 XZ 平面拉伸 Y 厚度。"""
-    n = len(outline)
-    verts = [(x, y_center - thickness / 2, z) for x, z in outline] + \
-            [(x, y_center + thickness / 2, z) for x, z in outline]
-    faces = [tuple(range(n - 1, -1, -1)), tuple(range(n, 2 * n))]
+def finish(o,m,bevel=0.0):
+    if m: o.data.materials.append(m)
+    if bevel>0:
+        mod=o.modifiers.new("bev","BEVEL"); mod.width=bevel; mod.segments=2
+        bpy.context.view_layer.objects.active=o
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+    return o
+def box(name,loc,size,m,rot=(0,0,0),bevel=0.02):
+    bpy.ops.mesh.primitive_cube_add(location=loc,rotation=tuple(math.radians(r) for r in rot))
+    o=bpy.context.object; o.name=name; o.dimensions=size
+    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+    return finish(o,m,bevel)
+def cyl(name,loc,r,depth,m,rot=(0,0,0),verts=28):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts,radius=r,depth=depth,location=loc,
+        rotation=tuple(math.radians(x) for x in rot))
+    o=bpy.context.object; o.name=name; return finish(o,m)
+def cone(name,loc,r1,r2,depth,m,rot=(0,0,0),verts=20):
+    bpy.ops.mesh.primitive_cone_add(vertices=verts,radius1=r1,radius2=r2,depth=depth,location=loc,
+        rotation=tuple(math.radians(x) for x in rot))
+    o=bpy.context.object; o.name=name; return finish(o,m)
+def prism_yz(name,pts,xc,thick,m):
+    # pts: (y,z) profile, extruded along x
+    n=len(pts); verts=[]
+    for x in (xc-thick/2,xc+thick/2):
+        verts+=[(x,y,z) for y,z in pts]
+    faces=[tuple(range(n-1,-1,-1)),tuple(range(n,2*n))]
     for i in range(n):
-        j = (i + 1) % n
-        faces.append((i, j, j + n, i + n))
-    me = bpy.data.meshes.new(name)
-    me.from_pydata(verts, [], faces)
-    me.update()
-    bm = bmesh.new(); bm.from_mesh(me)
-    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
-    bm.to_mesh(me); bm.free()
-    obj = bpy.data.objects.new(name, me)
-    bpy.context.collection.objects.link(obj)
-    return finish(obj, material, bevel=bevel)
-
-def extrude_yz(name, outline, x_center, thickness, material, bevel=0.012):
-    """outline: [(y,z)...] 在 YZ 平面拉伸 X 厚度。"""
-    n = len(outline)
-    verts = [(x_center - thickness / 2, y, z) for y, z in outline] + \
-            [(x_center + thickness / 2, y, z) for y, z in outline]
-    faces = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))]
+        j=(i+1)%n; faces.append((i,j,n+j,n+i))
+    me=bpy.data.meshes.new(name); me.from_pydata(verts,[],faces); me.update()
+    o=bpy.data.objects.new(name,me); bpy.context.collection.objects.link(o)
+    return finish(o,m,0.012)
+def prism_xy(name,pts,zc,thick,m):
+    n=len(pts); verts=[]
+    for z in (zc-thick/2,zc+thick/2):
+        verts+=[(x,y,z) for x,y in pts]
+    faces=[tuple(range(n-1,-1,-1)),tuple(range(n,2*n))]
     for i in range(n):
-        j = (i + 1) % n
-        faces.append((i, i + n, j + n, j))
-    me = bpy.data.meshes.new(name)
-    me.from_pydata(verts, [], faces)
-    me.update()
-    obj = bpy.data.objects.new(name, me)
-    bpy.context.collection.objects.link(obj)
-    return finish(obj, material, bevel=bevel)
+        j=(i+1)%n; faces.append((i,j,n+j,n+i))
+    me=bpy.data.meshes.new(name); me.from_pydata(verts,[],faces); me.update()
+    o=bpy.data.objects.new(name,me); bpy.context.collection.objects.link(o)
+    return finish(o,m,0.012)
+def join(parts,name):
+    bpy.ops.object.select_all(action='DESELECT')
+    for p in parts: p.select_set(True)
+    bpy.context.view_layer.objects.active=parts[0]
+    bpy.ops.object.join(); o=bpy.context.object; o.name=name
+    return o
 
-# ================= 车身主体（放样曲面） =================
-body_parts = []
-# 主壳体：尾(-Y) -> 头(+Y)，宽约2.0，高峰在驾驶舱后
-body_parts.append(loft("BodyShell", [
-    (-1.98, 0.72, 0.62, 0.30, 0.75),
-    (-1.80, 0.95, 0.64, 0.38, 0.70),
-    (-1.30, 1.02, 0.66, 0.42, 0.68),
-    (-0.60, 1.00, 0.68, 0.44, 0.68),
-    ( 0.10, 0.96, 0.68, 0.44, 0.70),
-    ( 0.75, 0.90, 0.66, 0.40, 0.72),
-    ( 1.25, 0.82, 0.62, 0.34, 0.75),
-    ( 1.65, 0.70, 0.58, 0.28, 0.80),
-], RED))
-# 底盘下裙（深色）
-body_parts.append(loft("Chassis", [
-    (-1.90, 0.88, 0.34, 0.20, 0.65),
-    (-1.20, 1.00, 0.32, 0.22, 0.62),
-    (-0.20, 0.99, 0.32, 0.22, 0.62),
-    ( 0.80, 0.92, 0.33, 0.21, 0.65),
-    ( 1.55, 0.78, 0.36, 0.18, 0.70),
-    ( 1.95, 0.55, 0.40, 0.14, 0.80),
-], BLACK))
-# 车顶脊线装甲（深红，驾驶舱后）
-body_parts.append(loft("RoofArmor", [
-    (-1.75, 0.42, 1.00, 0.16, 0.8),
-    (-1.10, 0.52, 1.06, 0.20, 0.8),
-    (-0.45, 0.50, 1.08, 0.20, 0.8),
-    ( 0.05, 0.40, 1.04, 0.16, 0.85),
-], DARKRED))
+# ---------- 下层底盘 ----------
+ch=[]
+ch.append(prism_xy("ChassisMain",[(-0.82,1.85),(0.82,1.85),(0.98,0.6),(0.98,-1.7),(0.8,-2.15),(-0.8,-2.15),(-0.98,-1.7),(-0.98,0.6)],0.45,0.42,DARK))
+for sx in (-1,1):
+    ch.append(box("SideBox",(sx*0.92,-0.15,0.42),(0.24,1.5,0.5),DARK,bevel=0.04))
+    for i in range(4):
+        ch.append(box("Vent",(sx*1.05,-0.45+i*0.22,0.42),(0.03,0.09,0.3),BLACK,bevel=0.005))
+    ch.append(cyl("SideDial",(sx*1.05,0.45,0.42),0.13,0.04,DARK,rot=(0,90,0)))
+# 前下红色钻头鼻（参考侧面图下层前端）
+ch.append(cone("NoseDrill",(0,2.28,0.40),0.20,0.02,0.62,RED,rot=(-90,0,0)))
+ch.append(cyl("NoseRing1",(0,2.02,0.40),0.24,0.16,SILVER,rot=(90,0,0)))
+ch.append(cyl("NoseRing2",(0,1.84,0.40),0.27,0.18,RED,rot=(90,0,0)))
+ch.append(box("FrontBumper",(0,1.62,0.40),(1.7,0.35,0.34),RED,bevel=0.08))
+for sx in (-1,1):
+    ch.append(box("BumperStripe",(sx*0.72,1.80,0.44),(0.34,0.06,0.16),WHITE,rot=(0,0,sx*18),bevel=0.02))
+# 尾部红爪包围
+ch.append(box("RearBumper",(0,-2.18,0.45),(1.75,0.32,0.4),RED,bevel=0.07))
+for sx in (-1,1):
+    ch.append(cone("RearClaw",(sx*0.82,-2.38,0.42),0.13,0.02,0.4,DRED,rot=(90,0,0)))
+join(ch,"Chassis")
 
-# ---------- 龙头车头 ----------
-head_parts = []
-head_parts.append(loft("DragonHead", [
-    (1.35, 0.72, 0.64, 0.34, 0.75),
-    (1.70, 0.66, 0.66, 0.33, 0.78),
-    (2.00, 0.54, 0.64, 0.29, 0.82),
-    (2.22, 0.40, 0.60, 0.23, 0.88),
-    (2.36, 0.26, 0.57, 0.17, 0.95),
-], RED))
-# 下颌
-head_parts.append(loft("DragonJaw", [
-    (1.55, 0.52, 0.40, 0.13, 0.8),
-    (1.90, 0.44, 0.38, 0.12, 0.85),
-    (2.20, 0.30, 0.40, 0.10, 0.9),
-    (2.38, 0.18, 0.44, 0.08, 0.95),
-], DARKRED))
-# 眉骨与鼻梁金饰
-for sx in (-1, 1):
-    head_parts.append(ellipsoid("Brow", (sx * 0.34, 1.98, 0.86), (0.30, 0.34, 0.13), DARKRED,
-                                rot=(18, 0, sx * -16)))
-    # 眼睛
-    head_parts.append(ellipsoid("Eye", (sx * 0.36, 2.10, 0.74), (0.13, 0.17, 0.10), EYE,
-                                rot=(0, sx * 24, 0)))
-    # 龙角：向后弯曲的锥管
-    head_parts.append(tube("Horn", [
-        (sx * 0.44, 1.82, 0.94), (sx * 0.66, 1.58, 1.22),
-        (sx * 0.78, 1.24, 1.38), (sx * 0.80, 0.94, 1.44)], 0.075, GOLD, taper=0.0))
-    # 侧鳃鳍
-    head_parts.append(extrude_yz("CheekFin", [
-        (1.95, 0.62), (1.55, 0.78), (1.28, 0.66), (1.60, 0.50)], sx * 0.66, 0.05, GOLD))
-    # 獠牙
-    head_parts.append(cone("Fang", (sx * 0.24, 2.30, 0.46), 0.045, 0.0, 0.22, CREAM,
-                           rot=(168, 0, sx * 8)))
-    head_parts.append(cone("Fang2", (sx * 0.40, 2.12, 0.48), 0.035, 0.0, 0.16, CREAM,
-                           rot=(172, 0, sx * 10)))
-head_parts.append(tube("NoseRidge", [(0, 2.34, 0.72), (0, 2.05, 0.88), (0, 1.70, 0.97)], 0.055, GOLD))
-# 鼻孔
-for sx in (-1, 1):
-    head_parts.append(ellipsoid("Nostril", (sx * 0.14, 2.36, 0.62), (0.06, 0.05, 0.045), BLACK))
+# ---------- 战刃圆盘（水平旋转，独立节点） ----------
+bl=[]
+bl.append(cyl("Disc",(0,0,0),1.24,0.18,SILVER,verts=36))
+bl.append(cyl("DiscTop",(0,0,0.10),0.92,0.06,SILVER,verts=36))
+bl.append(cyl("DiscHub",(0,0,0.13),0.34,0.10,RED,verts=24))
+bl.append(cyl("DiscCore",(0,0,0.19),0.16,0.06,GOLD,verts=20))
+for k in range(12):
+    a=math.radians(k*30)
+    bl.append(box("DiscTooth",(math.sin(a)*1.16,math.cos(a)*1.16,0),(0.30,0.22,0.19),SILVER,rot=(0,0,-math.degrees(a)),bevel=0.02))
+    bl.append(box("DiscGroove",(math.sin(a+0.13)*0.95,math.cos(a+0.13)*0.95,0.10),(0.05,0.4,0.03),DARK,rot=(0,0,-math.degrees(a)),bevel=0.005))
+blade=join(bl,"BladeRotor"); blade.location=(0,0.50,0.78)
 
-# ---------- 驾驶舱 ----------
-cockpit_parts = []
-cockpit_parts.append(ellipsoid("Canopy", (0, 0.38, 1.02), (0.52, 0.86, 0.42), GLASS, rot=(-7, 0, 0)))
-cockpit_parts.append(loft("CockpitFrame", [
-    (-0.55, 0.58, 0.92, 0.26, 0.75),
-    (-0.10, 0.62, 0.94, 0.28, 0.75),
-    ( 0.45, 0.58, 0.92, 0.26, 0.78),
-    ( 0.95, 0.46, 0.86, 0.20, 0.85),
-], DARKRED))
-# 舱盖金色中梁
-cockpit_parts.append(tube("CanopySpine", [(0, 1.18, 1.06), (0, 0.55, 1.40), (0, -0.15, 1.38), (0, -0.55, 1.18)], 0.045, GOLD))
+# ---------- 上层装甲 ----------
+up=[]
+# 主甲板
+up.append(prism_xy("Deck",[(-0.78,1.55),(0.78,1.55),(0.95,0.4),(0.95,-1.85),(0.72,-2.12),(-0.72,-2.12),(-0.95,-1.85),(-0.95,0.4)],1.02,0.22,RED))
+up.append(prism_xy("DeckGold",[(-0.6,1.5),(0.6,1.5),(0.78,0.5),(0.6,-0.4),(-0.6,-0.4),(-0.78,0.5)],1.16,0.10,GOLD))
+# 中央龙头（金红，黑眼）
+up.append(prism_yz("DragonHead",[(2.02,1.08),(1.72,1.34),(1.25,1.46),(0.95,1.34),(0.95,1.10),(1.55,1.02)],0,0.52,GOLD))
+up.append(prism_yz("DragonSnout",[(2.10,1.02),(1.80,1.20),(1.45,1.22),(1.45,1.02)],0,0.34,RED))
+for sx in (-1,1):
+    up.append(box("Eye",(sx*0.19,1.66,1.34),(0.13,0.26,0.05),BLACK,rot=(24,0,sx*-18),bevel=0.015))
+    # 两侧红色长角（指向前方）
+    up.append(cone("SideHorn",(sx*1.02,1.15,1.22),0.17,0.02,1.15,RED,rot=(-96,0,sx*6)))
+    up.append(cyl("HornBase",(sx*1.02,0.62,1.22),0.21,0.22,RED,rot=(0,90,0)))
+    up.append(cyl("HornStripe",(sx*1.02,1.52,1.24),0.09,0.09,WHITE,rot=(90,0,0)))
+    # 银白大龙爪车头（双片刃）
+    up.append(prism_yz("ClawOuter",[(2.32,1.02),(2.05,1.30),(1.45,1.52),(1.02,1.44),(1.28,1.14),(1.95,0.98)],sx*0.62,0.13,WHITE))
+    up.append(prism_yz("ClawInner",[(2.22,0.98),(1.95,1.20),(1.45,1.34),(1.12,1.28),(1.40,1.04)],sx*0.40,0.10,SILVER))
+    up.append(box("ClawStripe",(sx*0.62,1.78,1.36),(0.15,0.5,0.06),BLACK,rot=(-24,0,0),bevel=0.01))
+    # 直立银金鳍片（驾驶舱两侧）
+    up.append(prism_yz("FinSilver",[(0.95,1.15),(0.78,1.86),(0.55,1.92),(0.42,1.18)],sx*0.48,0.09,WHITE))
+    up.append(prism_yz("FinGold",[(0.88,1.15),(0.72,1.72),(0.56,1.76),(0.48,1.16)],sx*0.58,0.07,GOLD))
+    # 黄色侧板（尾部）
+    up.append(prism_xy("SidePlate",[(sx*0.55,-0.95),(sx*1.12,-1.15),(sx*1.12,-2.05),(sx*0.62,-2.12)],1.04,0.14,YELLOW))
+    # 尾部银排气管组（每侧双管）
+    for dx in (0.30,0.62):
+        up.append(cyl("Exhaust",(sx*dx,-1.92,1.28),0.14,0.62,SILVER,rot=(90,0,0),verts=18))
+        up.append(cyl("ExhaustHole",(sx*dx,-2.24,1.28),0.10,0.03,BLACK,rot=(90,0,0),verts=18))
+    # 黑色圆柱（甲板上4个）
+    for yy in (-0.85,-1.25):
+        up.append(cyl("DeckCyl",(sx*0.48,yy,1.24),0.12,0.22,BLACK,verts=18))
+        up.append(cyl("DeckCylTop",(sx*0.48,yy,1.36),0.09,0.03,DARK,verts=18))
+    # 尾翼白板
+    up.append(prism_yz("TailFin",[(-1.55,1.12),(-1.85,1.62),(-2.18,1.60),(-2.12,1.12)],sx*0.88,0.09,WHITE))
+for sx in (-1,1):
+    up.append(box("SideArmor",(sx*0.88,-0.55,1.14),(0.16,1.9,0.34),RED,rot=(0,sx*14,0),bevel=0.04))
+    up.append(box("SideTrim",(sx*0.97,-0.55,1.00),(0.06,1.8,0.09),GOLD,rot=(0,sx*14,0),bevel=0.015))
+# 金色竖鳍（中央）
+up.append(prism_yz("CenterFin",[(1.30,1.30),(1.05,1.94),(0.82,1.96),(0.78,1.32)],0,0.08,GOLD))
+# 驾驶舱
+up.append(box("Cockpit",(0,0.15,1.30),(0.78,0.95,0.34),RED,bevel=0.07))
+up.append(box("CockpitGlass",(0,0.42,1.44),(0.58,0.5,0.14),BLACK,rot=(-16,0,0),bevel=0.04))
+up.append(cyl("DeckEmblem",(0,-0.52,1.22),0.24,0.07,GOLD,verts=24))
+# 后甲板红金纹
+for sx in (-1,1):
+    up.append(box("DeckStripe",(sx*0.42,-1.55,1.16),(0.16,0.85,0.05),GOLD,rot=(0,0,sx*10),bevel=0.01))
+join(up,"UpperArmor")
 
-# ---------- 侧装甲 / 裙边 / 轮眉 ----------
-armor_parts = []
-for sx in (-1, 1):
-    armor_parts.append(rbox("SideArmor", (sx * 1.00, -0.15, 0.62), (0.20, 2.15, 0.52), DARKRED,
-                            rot=(0, 0, sx * 4), bevel=0.08))
-    armor_parts.append(tube("GoldTrim", [
-        (sx * 1.10, 1.15, 0.78), (sx * 1.12, 0.30, 0.88),
-        (sx * 1.12, -0.70, 0.88), (sx * 1.06, -1.55, 0.76)], 0.04, GOLD))
-    armor_parts.append(rbox("SideSkirt", (sx * 0.99, -0.05, 0.30), (0.16, 1.55, 0.30), BLACK, bevel=0.06))
-    # 轮眉弧（管沿弧线）
-    for wy in (1.28, -1.32):
-        pts = []
-        for i in range(9):
-            a = math.radians(195 - i * 26.25)
-            pts.append((sx * 1.04, wy + 0.56 * math.cos(a), 0.42 + 0.56 * math.sin(a)))
-        armor_parts.append(tube("Fender", pts, 0.10, RED))
-    # 进气口
-    armor_parts.append(rbox("Intake", (sx * 1.06, -0.95, 0.78), (0.12, 0.62, 0.30), BLACK,
-                            rot=(0, 0, sx * 4), bevel=0.05))
-    for k in range(3):
-        armor_parts.append(rbox("IntakeSlat", (sx * 1.13, -1.12 + k * 0.18, 0.78),
-                                (0.04, 0.07, 0.24), SILVER, bevel=0.015))
-
-# ---------- 背鳍 / 尾翼 / 尾部 ----------
-rear_parts = []
-for i, (yy, hh) in enumerate([(-0.75, 0.30), (-1.15, 0.38), (-1.55, 0.44)]):
-    rear_parts.append(extrude_yz("DorsalFin", [
-        (yy + 0.28, 1.06), (yy - 0.05, 1.06 + hh), (yy - 0.30, 1.04)], 0, 0.07, GOLD))
-for sx in (-1, 1):
-    rear_parts.append(rbox("WingStrut", (sx * 0.68, -1.86, 1.02), (0.13, 0.42, 0.62), BLACK,
-                           rot=(-12, 0, sx * 6), bevel=0.05))
-    rear_parts.append(cylinder("Exhaust", (sx * 0.42, -2.02, 0.52), 0.11, 0.30, SILVER, rot=(90, 0, 0)))
-    rear_parts.append(cylinder("ExhaustHole", (sx * 0.42, -2.16, 0.52), 0.075, 0.04, BLACK, rot=(90, 0, 0)))
-# 尾翼曲面翼板（网格弯曲）
-def wing_plate():
-    seg_x, seg_y = 16, 4
-    verts, faces = [], []
-    for j in range(seg_y + 1):
-        for i in range(seg_x + 1):
-            x = -1.05 + 2.10 * i / seg_x
-            t = j / seg_y
-            y = -1.78 - 0.52 * t
-            z = 1.34 + 0.10 * t + 0.14 * (abs(x) / 1.05) ** 2  # 翼尖上翘
-            verts.append((x, y, z))
-    for j in range(seg_y):
-        for i in range(seg_x):
-            a = j * (seg_x + 1) + i
-            faces.append((a, a + 1, a + seg_x + 2, a + seg_x + 1))
-    me = bpy.data.meshes.new("RearWing")
-    me.from_pydata(verts, [], faces)
-    me.update()
-    o = bpy.data.objects.new("RearWing", me)
-    bpy.context.collection.objects.link(o)
-    sol = o.modifiers.new("sol", 'SOLIDIFY')
-    sol.thickness = 0.055
-    return finish(o, RED)
-rear_parts.append(wing_plate())
-rear_parts.append(rbox("TailLight", (0, -2.00, 0.80), (1.25, 0.07, 0.15), TAIL, bevel=0.03))
-for i in range(5):
-    rear_parts.append(rbox("DiffuserFin", (-0.6 + i * 0.3, -1.98, 0.30), (0.05, 0.42, 0.34), BLACK,
-                           rot=(14, 0, 0), bevel=0.02))
-
-body = join_objs(body_parts, "Body")
-head = join_objs(head_parts, "DragonHead")
-cockpit = join_objs(cockpit_parts, "Cockpit")
-armor = join_objs(armor_parts, "SideArmor")
-rear = join_objs(rear_parts, "RearWing")
-
-# ================= 车轮（独立节点，可旋转/转向） =================
-def build_wheel(name, loc):
-    parts = []
-    # 轮胎：环面 + 侧壁圆柱
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.305, minor_radius=0.125,
-                                     major_segments=28, minor_segments=10,
-                                     location=loc, rotation=(0, math.radians(90), 0))
-    tire = bpy.context.active_object
-    tire.name = "Tire"
-    parts.append(finish(tire, RUBBER))
-    parts.append(cylinder("Sidewall", loc, 0.335, 0.27, RUBBER, rot=(0, 90, 0), verts=24))
-    # 胎纹块
-    for i in range(16):
-        a = 2 * math.pi * i / 16
-        p = (loc[0], loc[1] + 0.425 * math.cos(a), loc[2] + 0.425 * math.sin(a))
-        parts.append(rbox("Tread", p, (0.30, 0.13, 0.045), RUBBER,
-                          rot=(math.degrees(a) - 90, 0, 0), bevel=0.015))
-    # 轮毂：金色五辐
-    parts.append(cylinder("HubRing", loc, 0.235, 0.30, GOLD, rot=(0, 90, 0), verts=24))
-    parts.append(cylinder("HubCap", loc, 0.10, 0.34, DARKRED, rot=(0, 90, 0), verts=20))
-    for i in range(5):
-        a = 2 * math.pi * i / 5
-        p = (loc[0], loc[1] + 0.145 * math.cos(a), loc[2] + 0.145 * math.sin(a))
-        parts.append(rbox("Spoke", p, (0.315, 0.24, 0.10), GOLD,
-                          rot=(math.degrees(a), 0, 0), bevel=0.03))
-    wheel = join_objs(parts, name)
-    set_origin(wheel, loc)
-    return wheel
-
-wheel_defs = [("WheelFL", (-1.02, 1.28, 0.42), True), ("WheelFR", (1.02, 1.28, 0.42), True),
-              ("WheelRL", (-1.02, -1.32, 0.42), False), ("WheelRR", (1.02, -1.32, 0.42), False)]
-for wname, loc, front in wheel_defs:
-    wheel = build_wheel(wname, loc)
+# ---------- 车轮（蓝，前小后大） ----------
+def wheel(name,loc,r,width):
+    parts=[]
+    parts.append(cyl("Tire",(0,0,0),r,width,BLUE,rot=(0,90,0),verts=28))
+    parts.append(cyl("Hub",(0,0,0),r*0.58,width+0.03,RED,rot=(0,90,0),verts=20))
+    parts.append(cyl("Axle",(0,0,0),r*0.20,width+0.06,DARK,rot=(0,90,0),verts=12))
+    for k in range(8):
+        a=math.radians(k*45)
+        parts.append(box("Tread",(0,math.sin(a)*r*0.97,math.cos(a)*r*0.97),(width*0.9,r*0.28,r*0.22),BLUE,rot=(math.degrees(a),0,0),bevel=0.01))
+    w=join(parts,name); w.location=loc; return w
+defs=[("WheelFL",(-0.98,1.42,0.25),0.25,0.20,True),("WheelFR",(0.98,1.42,0.25),0.25,0.20,True),
+      ("WheelRL",(-0.98,-1.28,0.43),0.43,0.26,False),("WheelRR",(0.98,-1.28,0.43),0.43,0.26,False)]
+for name,loc,r,wd,front in defs:
+    w=wheel(name,loc,r,wd)
     if front:
-        pivot = bpy.data.objects.new(wname + "_Pivot", None)
-        bpy.context.collection.objects.link(pivot)
-        pivot.location = loc
-        bpy.context.view_layer.update()
-        wheel.parent = pivot
-        wheel.matrix_parent_inverse = pivot.matrix_world.inverted()
+        p=bpy.data.objects.new(name+"_Pivot",None); bpy.context.collection.objects.link(p)
+        p.location=loc; bpy.context.view_layer.update()
+        w.parent=p; w.matrix_parent_inverse=p.matrix_world.inverted()
 
-# ================= 战刃组（独立旋转轴） =================
-BLADE_POS = (0, 2.52, 0.72)
-# 旋转机构：传动轴 + 支撑臂（静止部分）
-mech_parts = []
-mech_parts.append(cylinder("BladeShaft", (0, 2.30, 0.72), 0.09, 0.55, SILVER, rot=(90, 0, 0)))
-mech_parts.append(cylinder("ShaftCollar", (0, 2.14, 0.72), 0.16, 0.16, DARKRED, rot=(90, 0, 0)))
-for sx in (-1, 1):
-    mech_parts.append(tube("BladeArm", [
-        (sx * 0.48, 1.95, 0.55), (sx * 0.34, 2.25, 0.62), (sx * 0.10, 2.46, 0.70)], 0.055, BLACK))
-mech = join_objs(mech_parts, "BladeMechanism")
-
-# 四片龙牙刃：弯曲爪形轮廓拉伸
-def claw_outline():
-    pts = []
-    # 外缘（弯曲的爪背）
-    for i in range(9):
-        t = i / 8
-        r = 0.28 + 0.72 * t
-        ang = math.radians(38 * t * t)          # 向旋转方向弯曲
-        pts.append((r * math.sin(ang) + 0.16 * (1 - t), r * math.cos(ang)))
-    # 爪尖回内缘
-    for i in range(8, -1, -1):
-        t = i / 8
-        r = 0.28 + 0.66 * t
-        ang = math.radians(38 * t * t)
-        pts.append((r * math.sin(ang) - 0.17 * (1 - t * 0.55), r * math.cos(ang)))
-    return pts
-
-blade_parts = []
-outline = claw_outline()
-for k in range(4):
-    claw = extrude_xz("Claw", [(x + BLADE_POS[0], z + BLADE_POS[2]) for x, z in outline],
-                      BLADE_POS[1], 0.085, GOLD, bevel=0.02)
-    for pol in claw.data.polygons:
-        pol.use_smooth = False
-    # 绕战刃轴（Y 轴，过 BLADE_POS）旋转 k*90°
-    bpy.context.scene.cursor.location = BLADE_POS
-    bpy.ops.object.select_all(action='DESELECT')
-    claw.select_set(True)
-    bpy.context.view_layer.objects.active = claw
-    bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
-    claw.rotation_euler = (0, math.radians(k * 90), 0)
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
-    blade_parts.append(claw)
-# 中心毂 + 红宝石盖 + 齿环
-blade_parts.append(cylinder("BladeHub", BLADE_POS, 0.30, 0.24, DARKRED, rot=(90, 0, 0), verts=24))
-blade_parts.append(cylinder("BladeRing", (0, BLADE_POS[1] - 0.10, BLADE_POS[2]), 0.42, 0.07, GOLD,
-                            rot=(90, 0, 0), verts=24))
-blade_parts.append(ellipsoid("BladeGem", (0, BLADE_POS[1] + 0.14, BLADE_POS[2]), (0.16, 0.10, 0.16), EYE))
-for i in range(12):
-    a = 2 * math.pi * i / 12
-    p = (0.46 * math.sin(a), BLADE_POS[1] - 0.10, BLADE_POS[2] + 0.46 * math.cos(a))
-    blade_parts.append(rbox("RingTooth", p, (0.09, 0.07, 0.13), GOLD,
-                            rot=(0, math.degrees(a), 0), bevel=0.02))
-blade = join_objs(blade_parts, "BladeRotor")
-set_origin(blade, BLADE_POS)
-pivot = bpy.data.objects.new("BladePivot", None)
-bpy.context.collection.objects.link(pivot)
-pivot.location = BLADE_POS
-bpy.context.view_layer.update()
-blade.parent = pivot
-blade.matrix_parent_inverse = pivot.matrix_world.inverted()
-
-# 根节点
-root = bpy.data.objects.new("LongZhanQi", None)
-bpy.context.collection.objects.link(root)
-for o in list(bpy.context.scene.objects):
-    if o is not root and o.parent is None:
-        o.parent = root
-
-# ---------- 统计 / 保存 / 导出 ----------
-bpy.context.view_layer.update()
-tris = 0
+tris=0
 for o in bpy.context.scene.objects:
-    if o.type == 'MESH':
-        me = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
-        me.calc_loop_triangles()
-        tris += len(me.loop_triangles)
-mats = {m.name for o in bpy.context.scene.objects if o.type == 'MESH' for m in o.data.materials if m}
-print(f"MODEL_STATS tris={tris} materials={len(mats)} objects={len(bpy.context.scene.objects)}")
-print("MATERIALS", sorted(mats))
-for o in bpy.context.scene.objects:
-    print("NODE", o.name, o.type, tuple(round(v, 3) for v in o.location))
-
-src_dir = os.path.join(ROOT, "assets", "source")
-os.makedirs(src_dir, exist_ok=True)
-open(os.path.join(src_dir, ".gdignore"), "w").close()
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(src_dir, "longzhanqi.blend"))
-bpy.ops.export_scene.gltf(filepath=os.path.join(OUT_DIR, "longzhanqi.glb"),
-                          export_format='GLB', export_apply=True, export_yup=True)
-print("EXPORTED", os.path.join(OUT_DIR, "longzhanqi.glb"),
-      os.path.getsize(os.path.join(OUT_DIR, "longzhanqi.glb")))
+    if o.type=='MESH':
+        o.data.calc_loop_triangles(); tris+=len(o.data.loop_triangles)
+print("TRIS",tris,"MATS",len(MATS),"OBJECTS",[o.name for o in bpy.context.scene.objects])
+os.makedirs(os.path.join(OUT,"assets/vehicles"),exist_ok=True)
+os.makedirs(os.path.join(OUT,"assets/source"),exist_ok=True)
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT,"assets/source/longzhanqi.blend"))
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT,"assets/vehicles/longzhanqi.glb"),
+    export_format='GLB',export_apply=True,export_yup=True)
+print("EXPORTED")

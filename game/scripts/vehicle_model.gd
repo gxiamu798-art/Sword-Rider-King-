@@ -3,9 +3,9 @@ extends Node3D
 ## 节点命名约定（Blender tools/build_longzhanqi.py 生成，车头朝 -Z）：
 ##   WheelFL/WheelFR/WheelRL/WheelRR  车轮网格，原点在轮心，绕 X 轴滚动
 ##   WheelFL_Pivot/WheelFR_Pivot      前轮转向枢轴，绕 Y 轴转向
-##   BladeRotor                       四片龙牙刃转子，绕 Z 轴旋转
-##   Body/DragonHead/Cockpit/SideArmor/RearWing/BladeMechanism  静态分件
-## 造型依据与参考缺口见 docs/longzhanqi_reference.md。
+##   BladeRotor                       银色横向大圆盘战刃，绕 Y 轴水平旋转
+##   Chassis/UpperArmor               下层底盘/上层红金装甲静态分件
+## 造型按用户提供的动画与多角度参考图重做，见 docs/longzhanqi_reference.md。
 
 const MODEL_PATH := "res://assets/vehicles/longzhanqi.glb"
 
@@ -43,8 +43,8 @@ func _build_aura() -> void:
 	# 气浪环（攻击时显形，程序生成，不在 GLB 内）
 	aura = MeshInstance3D.new()
 	var torus := TorusMesh.new()
-	torus.inner_radius = 1.25
-	torus.outer_radius = 1.55
+	torus.inner_radius = 1.28
+	torus.outer_radius = 1.62
 	torus.rings = 48
 	torus.ring_segments = 10
 	var m := StandardMaterial3D.new()
@@ -57,8 +57,8 @@ func _build_aura() -> void:
 	m.emission_energy_multiplier = 1.6
 	torus.material = m
 	aura.mesh = torus
-	# 战刃中心（与 GLB BladeRotor 位置一致，车头 -Z）
-	aura.position = Vector3(0, 0.72, -2.52)
-	aura.rotation_degrees = Vector3(90, 0, 0)
+	# 战刃圆盘中心（与 GLB BladeRotor 一致：Blender (0,0.42,0.80) -> Godot (0,0.80,-0.42)）
+	# TorusMesh 默认躺在 XZ 平面，正好水平环绕圆盘战刃
+	aura.position = Vector3(0, 0.78, -0.50)
 	aura.visible = false
 	body_root.add_child(aura)
