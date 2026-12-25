@@ -191,9 +191,7 @@ func _resolve_vehicle_collisions(velocity_before_collision: Vector3) -> void:
 		var other := collision.get_collider() as VehicleController
 		if other == null or other == self:
 			continue
-		# 每次接触只由实例 ID 较小的一方结算，避免双方重复扣血。
-		if get_instance_id() > other.get_instance_id():
-			continue
+		# 不依赖实例顺序；首次检测到接触的一方结算，并给双方写入冷却，避免重复扣血。
 		var other_stats := other.get_node_or_null("Combatant") as VehicleCombatant
 		if other_stats == null or other_stats.is_disabled:
 			continue
