@@ -12,6 +12,9 @@ const DRAG := 0.55
 const ROLL_RESIST := 2.2
 const TURN_RATE := 2.35
 
+# 对手战车关闭键盘读取，仅接受 AI/触摸来源输入。
+@export var accept_keyboard_input := true
+
 # HUD / 键盘写入的输入
 var input_steer := 0.0      # -1 左 .. 1 右
 var input_throttle := 0.0   # 0..1
@@ -105,21 +108,30 @@ func _update_forward_speed(current_speed: float, delta: float) -> float:
 	return clampf(current_speed, -MAX_REVERSE, MAX_SPEED)
 
 func _read_keyboard(delta) -> void:
-	var steer := 0.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		steer -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		steer += 1.0
-	if steer != 0.0:
-		input_steer = steer
-	elif not _touch_active:
-		# 转向回正时间相关：原 0.2/帧@60fps ≈ 12/秒，乘 delta 保持手感且帧率无关
-		input_steer = move_toward(input_steer, 0.0, 12.0 * delta)
-	# 键盘与各触摸来源取或，互不覆盖（多点触控：摇杆松开不能清掉按钮的加速）
-	input_throttle = 1.0 if (Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or _any_source("throttle")) else 0.0
-	input_brake = 1.0 if (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or _any_source("brake")) else 0.0
-	input_reverse = 1.0 if (Input.is_key_pressed(KEY_R) or _any_source("reverse")) else 0.0
-	input_blade = Input.is_key_pressed(KEY_SPACE) or _any_source("blade")
+	if accept_keyboard_input:
+		var steer := 0.0
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+			steer -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+			steer += 1.0
+		if steer != 0.0:
+			input_steer = steer
+		elif not _touch_active:
+			# 转向回正时间相关：原 0.2/帧@60fps ≈ 12/秒，乘 delta 保持手感且帧率无关
+			input_steer = move_toward(input_steer, 0.0, 12.0 * delta)
+		# 键盘与触摸来源取或；AI 战车关闭键盘读取，避免跟随玩家按键。
+		input_throttle = 1.0 if (Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or _any_source("throttle")) else 0.0
+		input_brake = 1.0 if (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or _any_source("brake")) else 0.0
+		input_reverse = 1.0 if (Input.is_key_pressed(KEY_R) or _any_source("reverse")) else 0.0
+		input_blade = Input.is_key_pressed(KEY_SPACE) or _any_source("blade")
+	else:
+		# 非玩家车辆只接受由 AI 等控制器写入的来源状态。
+		if not _touch_active:
+			input_steer = move_toward(input_steer, 0.0, 12.0 * delta)
+		input_throttle = 1.0 if _any_source("throttle") else 0.0
+		input_brake = 1.0 if _any_source("brake") else 0.0
+		input_reverse = 1.0 if _any_source("reverse") else 0.0
+		input_blade = _any_source("blade")
 
 # HUD 触摸状态：按来源分别记录（摇杆 stick / 按钮 button / 自测 selftest），聚合取或
 var _touch_active := false
