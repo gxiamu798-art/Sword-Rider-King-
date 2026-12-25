@@ -83,14 +83,14 @@ func _update_forward_speed(current_speed: float, delta: float) -> float:
 		# 倒车是独立操作：车辆还在前进时先减速，停稳后才开始倒车。
 		if current_speed > 0.0:
 			current_speed = move_toward(current_speed, 0.0, BRAKE_DECEL * delta)
+		else:
+			current_speed = move_toward(current_speed, -MAX_REVERSE, ENGINE_ACCEL * 0.65 * delta)
 	else:
 		if input_throttle > 0.01:
 			if current_speed < 0.0:
 				current_speed = move_toward(current_speed, 0.0, ENGINE_ACCEL * input_throttle * delta)
 			else:
 				current_speed += ENGINE_ACCEL * input_throttle * delta * (1.0 - clampf(current_speed / MAX_SPEED, 0.0, 1.0) * 0.75)
-		elif input_reverse > 0.01:
-			current_speed = move_toward(current_speed, -MAX_REVERSE, ENGINE_ACCEL * 0.65 * delta)
 		else:
 			current_speed = move_toward(current_speed, 0.0, ROLL_RESIST * delta)
 
