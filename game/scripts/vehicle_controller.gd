@@ -24,6 +24,7 @@ var drifting := false
 var _blade_speed := 6.0
 var _wheel_angle := 0.0
 var _model: VehicleModel
+var _combat_hit_cooldowns: Dictionary = {}
 
 func _ready() -> void:
 	floor_snap_length = 0.4
@@ -31,6 +32,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_read_keyboard(delta)
+	_tick_combat_cooldowns(delta)
 	var forward := -global_transform.basis.z
 	forward.y = 0.0
 	forward = forward.normalized()
@@ -72,7 +74,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		vy = -1.0
 	velocity = forward * fwd_speed + right * lat_speed + Vector3(0, vy, 0)
+	var velocity_before_collision := velocity
 	move_and_slide()
+	_resolve_vehicle_collisions(velocity_before_collision)
 	_animate(delta, fwd_speed)
 
 func _update_forward_speed(current_speed: float, delta: float) -> float:
@@ -169,3 +173,59 @@ func _animate(delta: float, fwd_speed: float) -> void:
 		_model.body_root.rotation.z = lerpf(_model.body_root.rotation.z, target_roll, clampf(8.0 * delta, 0.0, 1.0))
 		var target_pitch := clampf(-input_throttle * 0.03 + input_brake * 0.04, -0.05, 0.06)
 		_model.body_root.rotation.x = lerpf(_model.body_root.rotation.x, target_pitch, clampf(8.0 * delta, 0.0, 1.0))
+
+func _tick_combat_cooldowns(delta: float) -> void:
+	for key in _combat_hit_cooldowns.keys():
+		var remaining := maxf(float(_combat_hit_cooldowns[key]) - delta, 0.0)
+		if remaining <= 0.0:
+			_combat_hit_cooldowns.erase(key)
+		else:
+			_combat_hit_cooldowns[key] = remaining
+
+func _resolve_vehicle_collisions(velocity_before_collision: Vector3) -> void:
+	var attacker_stats := get_node_or_null("Combatant") as VehicleCombatant
+	if attacker_stats == null:
+		return
+	for index in range(get_slide_collision_count()):
+		var collision := get_slide_collision(index)
+		var other := collision.get_collider() as VehicleController
+		if other == null or other == self:
+			continue
+		# 每次接触只由实例 ID 较小的一方结算，避免双方重复扣血。
+		if get_instance_id() > other.get_instance_id():
+			continue
+		var other_stats := other.get_node_or_null("Combatant") as VehicleCombatant
+		if other_stats == null or other_stats.is_disabled:
+			continue
+		var other_id := other.get_instance_id()
+		if _combat_hit_cooldowns.has(other_id):
+			continue
+		var normal := -collision.get_normal() # 从本车（攻击方）指向对方
+		var relative_velocity := velocity_before_collision - other.velocity
+		var defender_local_point := other.to_local(collision.get_position())
+		var hit_result := CombatPhysics.resolve_vehicle_contact(
+			attacker_stats.mass_kg,
+			other_stats.mass_kg,
+			relative_velocity,
+			normal,
+			defender_local_point,
+			other_stats.half_extents,
+			attacker_stats.attack_power,
+			other_stats.defense,
+			CombatPhysics.PART_BODY
+		)
+		if float(hit_result.get("impulse", 0.0)) <= 0.0:
+			continue
+		_combat_hit_cooldowns[other_id] = 0.35
+		other._combat_hit_cooldowns[get_instance_id()] = 0.35
+		other_stats.receive_contact(hit_result)
+		# CharacterBody3D 不会自动推动另一个 CharacterBody3D，按冲量/质量补上速度交换。
+		apply_combat_impulse(-normal, float(hit_result.impulse), attacker_stats.mass_kg)
+		other.apply_combat_impulse(normal, float(hit_result.impulse), other_stats.mass_kg)
+
+func apply_combat_impulse(direction: Vector3, impulse: float, body_mass: float) -> void:
+	var horizontal := direction
+	horizontal.y = 0.0
+	if horizontal.length_squared() <= 0.0001:
+		return
+	velocity += horizontal.normalized() * maxf(impulse, 0.0) / maxf(body_mass, 0.1)
