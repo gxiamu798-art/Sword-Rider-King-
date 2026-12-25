@@ -41,9 +41,9 @@ func receive_contact(result: Dictionary) -> void:
 		CombatPhysics.PART_BLADE:
 			blade_durability = maxf(blade_durability - part_damage, 0.0)
 		_:
-			hull = maxf(hull - part_damage, 0.0)
+			pass
 
-	# 护杠和战刃仍会把一部分冲击传入车身。
+	# 护杠和战刃仍会把一部分冲击传入车身；车身命中也只扣一次。
 	hull = maxf(hull - hull_damage, 0.0)
 	stability = maxf(stability - stability_damage, 0.0)
 	is_unstable = stability <= max_stability * 0.25
