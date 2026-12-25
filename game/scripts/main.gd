@@ -12,6 +12,8 @@ var _saw_drift := false
 var _start_yaw := 0.0
 var _blade_y0 := 0.0
 var _wheel_x0 := 0.0
+var _base_checks_ok := false
+var _brake_no_reverse := false
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -76,6 +78,7 @@ func _physics_process(_delta: float) -> void:
 		player.set_touch_steer(0.0, false)
 		player.set_touch_brake(true)
 	elif _tick == 380:
+		_brake_no_reverse = player.speed_ms >= -0.05
 		# 修复断言1：四轮接地（车体原点贴地，轮底=原点）
 		var grounded: bool = absf(player.global_position.y) < 0.05 and player.is_on_floor()
 		# 修复断言2：摇杆上推置加速、回中复位、释放复位（先松开自测的刹车按钮来源）
@@ -108,12 +111,15 @@ func _physics_process(_delta: float) -> void:
 			wheel_ok = absf(angle_difference(_wheel_x0, player._model.wheels[0].rotation.x)) > 0.5
 		if player._model and player._model.blade:
 			blade_ok = absf(angle_difference(_blade_y0, player._model.blade.rotation.y)) > 0.5
-		var ok: bool = _max_speed > 14.0 and turned > 0.5 and player.speed_ms < -2.0 \
+		var ok: bool = _max_speed > 14.0 and turned > 0.5 and _brake_no_reverse \
 			and _saw_drift and grounded and stick_on and stick_reset and multi_ok and hud_ok and heading_ok and blade_ok and wheel_ok
-		print("SELFTEST max_speed=", snappedf(_max_speed, 0.1), " turned_rad=", snappedf(turned, 0.01),
-			" drift=", _saw_drift, " final_speed=", snappedf(player.speed_ms, 0.1),
-			" pos=", player.global_position, " grounded=", grounded,
-			" stick_on=", stick_on, " stick_reset=", stick_reset, " multi=", multi_ok,
-			" hud_knob_centered=", hud_ok, " heading_front_negz=", heading_ok,
-			" blade_rot_y=", blade_ok, " wheel_rot_x=", wheel_ok, " result=", "PASS" if ok else "FAIL")
-		get_tree().quit(0 if ok else 1)
+		_base_checks_ok = ok
+		player.set_touch_reverse(true, "selftest")
+	elif _tick == 430:
+		var reverse_works: bool = player.speed_ms < -0.5
+		player.set_touch_reverse(false, "selftest")
+		var final_ok: bool = _base_checks_ok and reverse_works
+		print("SELFTEST max_speed=", snappedf(_max_speed, 0.1), " brake_no_reverse=", _brake_no_reverse,
+			" reverse_works=", reverse_works, " final_speed=", snappedf(player.speed_ms, 0.1),
+			" result=", "PASS" if final_ok else "FAIL")
+		get_tree().quit(0 if final_ok else 1)
