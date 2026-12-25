@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3 uid="uid://swordriderkingarena"]
+[gd_scene load_steps=11 format=3 uid="uid://swordriderkingarena"]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/arena.gd" id="2"]
@@ -38,6 +38,7 @@ script = ExtResource("4")
 [node name="Opponent" type="CharacterBody3D" parent="."]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.02, -18)
 script = ExtResource("3")
+accept_keyboard_input = false
 
 [node name="Combatant" type="Node" parent="Opponent"]
 script = ExtResource("7")
