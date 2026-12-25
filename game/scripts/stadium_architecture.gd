@@ -15,6 +15,10 @@ func _ready() -> void:
 	_build_entrances()
 	_build_facade_details()
 	_build_lighting_towers()
+	_build_main_gate()
+	_build_center_emblem()
+	_build_floor_panels()
+	_build_crowd_detail()
 
 func _material(color: Color, roughness: float = 0.78, emission: float = 0.0) -> StandardMaterial3D:
 	var key := "%s|%.2f|%.2f" % [color.to_html(true), roughness, emission]
@@ -150,3 +154,74 @@ func _build_lighting_towers() -> void:
 				Vector3(1.1, 16.0, 1.1), tower)
 			_box(self, "FloodlightHead" + id, Vector3(x, 16.4, z),
 				Vector3(4.0, 0.8, 2.2), lamp, 0.65)
+
+func _build_main_gate() -> void:
+	# Main presentation wall faces the arena from the north end.
+	var dark := Color(0.035, 0.055, 0.09)
+	var steel := Color(0.22, 0.29, 0.39)
+	var gold := Color(0.96, 0.66, 0.16)
+	var blue := Color(0.08, 0.42, 0.86)
+	_box(self, "MainGateBackdrop", Vector3(0, 11.5, -49.0), Vector3(34.0, 17.0, 2.2), dark)
+	_box(self, "MainGateInnerWall", Vector3(0, 7.0, -47.65), Vector3(22.0, 8.5, 0.8), steel)
+	_box(self, "MainGateOpening", Vector3(0, 3.2, -46.95), Vector3(13.0, 6.4, 0.35), dark)
+	_box(self, "MainGateLeftTrim", Vector3(-7.0, 6.5, -46.5), Vector3(0.65, 10.0, 0.8), blue, 0.8)
+	_box(self, "MainGateRightTrim", Vector3(7.0, 6.5, -46.5), Vector3(0.65, 10.0, 0.8), blue, 0.8)
+	_box(self, "MainGateHeader", Vector3(0, 11.8, -46.4), Vector3(16.0, 0.75, 0.9), gold, 0.45)
+	# Large angular crest silhouette above the entrance.
+	var left_horn := _box(self, "CrestLeftHorn", Vector3(-5.0, 19.0, -47.0), Vector3(2.2, 11.0, 1.5), gold, 0.18)
+	left_horn.rotation_degrees.z = -24.0
+	var right_horn := _box(self, "CrestRightHorn", Vector3(5.0, 19.0, -47.0), Vector3(2.2, 11.0, 1.5), gold, 0.18)
+	right_horn.rotation_degrees.z = 24.0
+	_box(self, "CrestCenter", Vector3(0, 16.5, -47.1), Vector3(5.8, 5.8, 1.7), steel)
+	_box(self, "CrestCore", Vector3(0, 16.7, -46.15), Vector3(2.5, 3.4, 0.25), gold, 0.25)
+
+func _build_center_emblem() -> void:
+	# A simple custom angular insignia, made from low-poly bars for mobile rendering.
+	var gold := Color(0.98, 0.68, 0.18)
+	var dark := Color(0.12, 0.17, 0.25)
+	var outer := _box(self, "CenterEmblemOuter", Vector3(0, 0.075, 0), Vector3(15.0, 0.12, 8.0), gold)
+	var inner := _box(self, "CenterEmblemInner", Vector3(0, 0.15, 0), Vector3(12.8, 0.10, 6.0), dark)
+	var left := _box(self, "CenterEmblemLeftWing", Vector3(-3.0, 0.22, 0), Vector3(6.2, 0.12, 1.0), gold)
+	left.rotation_degrees.y = -28.0
+	var right := _box(self, "CenterEmblemRightWing", Vector3(3.0, 0.22, 0), Vector3(6.2, 0.12, 1.0), gold)
+	right.rotation_degrees.y = 28.0
+	var center := _box(self, "CenterEmblemCore", Vector3(0, 0.25, 0), Vector3(2.0, 0.14, 4.6), gold)
+	center.rotation_degrees.y = 0.0
+
+func _build_floor_panels() -> void:
+	var panel_a := Color(0.22, 0.28, 0.36)
+	var panel_b := Color(0.16, 0.21, 0.29)
+	var seam := Color(0.055, 0.075, 0.10)
+	var yellow := Color(0.98, 0.67, 0.16)
+	# Modular plates are kept shallow so they do not interfere with vehicle collision.
+	for row in range(7):
+		var z := -24.0 + float(row) * 8.0
+		for col in range(9):
+			var x := -40.0 + float(col) * 10.0
+			var color: Color = panel_a if (row + col) % 2 == 0 else panel_b
+			_box(self, "FloorPlate_" + str(row) + "_" + str(col),
+				Vector3(x, 0.026, z), Vector3(9.7, 0.045, 7.7), color)
+	# Perimeter warning bands.
+	_box(self, "FloorWarningNorth", Vector3(0, 0.055, -27.0), Vector3(82.0, 0.035, 0.42), yellow, 0.12)
+	_box(self, "FloorWarningSouth", Vector3(0, 0.055, 27.0), Vector3(82.0, 0.035, 0.42), yellow, 0.12)
+	_box(self, "FloorSeamWest", Vector3(-42.0, 0.056, 0), Vector3(0.35, 0.035, 52.0), seam)
+	_box(self, "FloorSeamEast", Vector3(42.0, 0.056, 0), Vector3(0.35, 0.035, 52.0), seam)
+
+func _build_crowd_detail() -> void:
+	# Repeated low-cost colored crowd blocks suggest a full audience without individual characters.
+	var crowd_colors := [
+		Color(0.86, 0.76, 0.56),
+		Color(0.22, 0.48, 0.78),
+		Color(0.78, 0.24, 0.18),
+		Color(0.92, 0.82, 0.30),
+		Color(0.25, 0.66, 0.43)
+	]
+	for side in [-1.0, 1.0]:
+		for row in range(4):
+			for i in range(35):
+				var x := -50.0 + float(i) * 2.9
+				var z := side * (38.0 + float(row) * 2.15)
+				var y := 3.7 + float(row) * 1.05
+				var color: Color = crowd_colors[(i * 3 + row * 2) % crowd_colors.size()]
+				_box(self, "Crowd_" + str(int(side)) + "_" + str(row) + "_" + str(i),
+					Vector3(x, y, z), Vector3(0.42, 0.62, 0.34), color)
