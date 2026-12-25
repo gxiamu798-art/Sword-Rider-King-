@@ -7,6 +7,7 @@ signal damaged(result: Dictionary)
 signal disabled
 
 @export var mass_kg := 1200.0
+@export var half_extents := Vector3(1.27, 0.8, 2.5)
 @export var attack_power := 100.0
 @export var defense := 100.0
 @export var max_hull := 1000.0
