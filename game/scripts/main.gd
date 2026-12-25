@@ -109,7 +109,7 @@ func _physics_process(_delta: float) -> void:
 		if player._model and player._model.blade:
 			blade_ok = absf(angle_difference(_blade_y0, player._model.blade.rotation.y)) > 0.5
 		var ok: bool = _max_speed > 14.0 and turned > 0.5 and player.speed_ms < -2.0 \
-			and grounded and stick_on and stick_reset and multi_ok and hud_ok and heading_ok and blade_ok and wheel_ok
+			and _saw_drift and grounded and stick_on and stick_reset and multi_ok and hud_ok and heading_ok and blade_ok and wheel_ok
 		print("SELFTEST max_speed=", snappedf(_max_speed, 0.1), " turned_rad=", snappedf(turned, 0.01),
 			" drift=", _saw_drift, " final_speed=", snappedf(player.speed_ms, 0.1),
 			" pos=", player.global_position, " grounded=", grounded,

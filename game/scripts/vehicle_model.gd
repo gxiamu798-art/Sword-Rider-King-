@@ -15,6 +15,7 @@ var front_pivots: Array[Node3D] = []
 var blade: Node3D
 var aura: MeshInstance3D
 var body_root: Node3D
+var model_complete := false  # 四轮/双枢轴/战刃齐全才为 true
 
 func _ready() -> void:
 	body_root = Node3D.new()
@@ -35,9 +36,14 @@ func _ready() -> void:
 		var p := model.find_child(pivot_name, true, false) as Node3D
 		if p:
 			front_pivots.append(p)
+		else:
+			push_error("模型缺少前轮转向枢轴节点: " + pivot_name)
 	blade = model.find_child("BladeRotor", true, false) as Node3D
 	if blade == null:
 		push_error("模型缺少战刃节点 BladeRotor")
+	model_complete = wheels.size() == 4 and front_pivots.size() == 2 and blade != null
+	if not model_complete:
+		push_error("龙战骑模型不完整: 车轮 %d/4 枢轴 %d/2 战刃 %s" % [wheels.size(), front_pivots.size(), "有" if blade else "缺"])
 	_build_aura()
 
 func _build_aura() -> void:

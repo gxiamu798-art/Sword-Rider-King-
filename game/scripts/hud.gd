@@ -5,7 +5,7 @@ extends CanvasLayer
 ## 中单独维护，窗口尺寸变化时重算。
 
 @export var vehicle_path: NodePath
-var _vehicle: Node
+var _vehicle: VehicleController
 var _speed_label: Label
 var _stick_base: Panel
 var _stick_knob: Panel
@@ -18,7 +18,7 @@ const STICK_MARGIN := 70.0
 const DEADZONE := 0.12
 
 func _ready() -> void:
-	_vehicle = get_node_or_null(vehicle_path)
+	_vehicle = get_node_or_null(vehicle_path) as VehicleController
 	_build_title()
 	_build_stick()
 	_build_buttons()

@@ -1,4 +1,5 @@
 extends CharacterBody3D
+class_name VehicleController
 ## 玩家战车驾驶：CharacterBody3D 街机物理。
 ## 选型理由：漂移/抓地需要可控的横向速度衰减模型，CharacterBody3D 确定性强、
 ## 不会像 RigidBody3D 那样翻车穿墙，适合擂台对撞原型；碰撞推挤后续用速度交换实现。
@@ -28,7 +29,7 @@ func _ready() -> void:
 	_model = $Model as VehicleModel
 
 func _physics_process(delta: float) -> void:
-	_read_keyboard()
+	_read_keyboard(delta)
 	var forward := -global_transform.basis.z
 	forward.y = 0.0
 	forward = forward.normalized()
@@ -86,7 +87,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_animate(delta, fwd_speed)
 
-func _read_keyboard() -> void:
+func _read_keyboard(delta) -> void:
 	var steer := 0.0
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		steer -= 1.0
@@ -95,7 +96,8 @@ func _read_keyboard() -> void:
 	if steer != 0.0:
 		input_steer = steer
 	elif not _touch_active:
-		input_steer = move_toward(input_steer, 0.0, 0.2)
+		# 转向回正时间相关：原 0.2/帧@60fps ≈ 12/秒，乘 delta 保持手感且帧率无关
+		input_steer = move_toward(input_steer, 0.0, 12.0 * delta)
 	# 键盘与各触摸来源取或，互不覆盖（多点触控：摇杆松开不能清掉按钮的加速）
 	input_throttle = 1.0 if (Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or _any_source("throttle")) else 0.0
 	input_brake = 1.0 if (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or _any_source("brake")) else 0.0
