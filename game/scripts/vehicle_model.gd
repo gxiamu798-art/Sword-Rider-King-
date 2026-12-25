@@ -1,4 +1,5 @@
 extends Node3D
+class_name VehicleModel
 ## 龙战骑模型：加载 Blender 导出的 GLB（assets/vehicles/longzhanqi.glb）。
 ## 节点命名约定（Blender tools/build_longzhanqi.py 生成，车头朝 -Z）：
 ##   WheelFL/WheelFR/WheelRL/WheelRR  车轮网格，原点在轮心，绕 X 轴滚动

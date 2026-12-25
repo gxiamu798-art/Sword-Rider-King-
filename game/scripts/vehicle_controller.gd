@@ -21,11 +21,11 @@ var speed_ms := 0.0
 var drifting := false
 var _blade_speed := 6.0
 var _wheel_angle := 0.0
-var _model: Node3D
+var _model: VehicleModel
 
 func _ready() -> void:
 	floor_snap_length = 0.4
-	_model = $Model
+	_model = $Model as VehicleModel
 
 func _physics_process(delta: float) -> void:
 	_read_keyboard()
