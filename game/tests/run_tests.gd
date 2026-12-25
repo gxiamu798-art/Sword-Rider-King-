@@ -36,6 +36,7 @@ func _physics_process(_delta: float) -> bool:
 	if _tick == 3:
 		_test_arena_zfighting_and_materials()
 		_test_steering_conflict()
+		_test_brake_physics()
 		_test_hud_multitouch()
 		_test_aura_node_reference()
 		_test_wheel_radii_and_roll_rates()
@@ -155,6 +156,27 @@ func _test_steering_conflict() -> void:
 	for _i in range(15):
 		p._read_keyboard(1.0 / 60.0)
 	_check("steer.both_released_returns_zero", is_equal_approx(p.input_steer, 0.0), "final=%f" % p.input_steer)
+
+func _test_brake_physics() -> void:
+	var p := VehicleController.new()
+	p.input_throttle = 0.0
+	p.input_brake = 1.0
+	p.drifting = false
+	var high_speed := p._update_forward_speed(25.0, 1.0 / 60.0)
+	_check("brake.high_speed_reduces_without_reverse", high_speed >= 0.0 and high_speed < 25.0, "speed=%f" % high_speed)
+	var low_speed := p._update_forward_speed(0.2, 1.0 / 60.0)
+	_check("brake.low_speed_stops_at_zero", is_equal_approx(low_speed, 0.0), "speed=%f" % low_speed)
+	var stopped := p._update_forward_speed(0.0, 1.0 / 60.0)
+	_check("brake.held_at_zero_never_reverses", is_equal_approx(stopped, 0.0), "speed=%f" % stopped)
+	var reverse_residual := p._update_forward_speed(-3.0, 1.0 / 60.0)
+	_check("brake.cannot_create_or_preserve_reverse", is_equal_approx(reverse_residual, 0.0), "speed=%f" % reverse_residual)
+	p.input_throttle = 1.0
+	var both_pressed := p._update_forward_speed(12.0, 1.0 / 60.0)
+	_check("brake.overrides_simultaneous_throttle", both_pressed < 12.0 and both_pressed >= 0.0, "speed=%f" % both_pressed)
+	p.input_brake = 0.0
+	var throttle := p._update_forward_speed(0.0, 1.0 / 60.0)
+	_check("brake.release_restores_throttle", throttle > 0.0, "speed=%f" % throttle)
+	p.free()
 
 func _test_hud_multitouch() -> void:
 	var hud := _main.get_node("HUD")
