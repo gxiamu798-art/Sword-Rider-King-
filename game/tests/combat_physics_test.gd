@@ -15,7 +15,7 @@ func _run() -> void:
 		1200.0, 1200.0, Vector3(0, 0, 20), Vector3(0, 0, 1)
 	)
 	var impulse_ba := Combat.calculate_collision_impulse(
-		1200.0, 1200.0, Vector3(0, 0, 20), Vector3(0, 0, 1)
+		1200.0, 1200.0, Vector3(0, 0, -20), Vector3(0, 0, -1)
 	)
 	_check(is_equal_approx(impulse_ab, impulse_ba), "equal-mass collision symmetry", failures)
 
@@ -47,8 +47,8 @@ func _run() -> void:
 	# 两个战刃接触点的相对运动必须参与计算。
 	var blade_hit := Combat.resolve_blade_clash(
 		Vector3(0, 10, 0), Vector3(1, 0, 0),
-		Vector3(0, -10, 0), Vector3(-1, 0, 0),
-		Vector3(0, 0, 1), 1200.0, 1200.0, 100.0, 100.0
+		Vector3(0, -10, 0), Vector3(1, 0, 0),
+		Vector3(0, 0, -1), 1200.0, 1200.0, 100.0, 100.0
 	)
 	_check(float(blade_hit.impulse) > 0.0, "opposing blade rotation creates contact impulse", failures)
 
