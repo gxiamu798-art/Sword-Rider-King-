@@ -34,9 +34,9 @@ func _physics_process(_delta: float) -> void:
 
 	var local_target := _vehicle.to_local(_target.global_position)
 	var distance := Vector2(local_target.x, local_target.z).length()
-	# 车头朝本地 -Z。目标位于右侧时需要负转向输入，因为控制器用 -steer 旋转。
+	# 车头朝本地 -Z。目标位于右侧时需要正转向输入，因为控制器用 -steer 旋转。
 	var angle_to_target := atan2(local_target.x, -local_target.z)
-	var steering := clampf(-angle_to_target * steering_gain, -1.0, 1.0)
+	var steering := clampf(angle_to_target * steering_gain, -1.0, 1.0)
 	# 必须通过触摸输入来源写入；VehicleController 每帧会重新聚合键盘和触摸输入。
 	_vehicle.set_touch_steer(steering, true)
 	_vehicle.set_touch_throttle(true, "ai")
