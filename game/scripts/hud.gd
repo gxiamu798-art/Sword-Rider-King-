@@ -14,6 +14,7 @@ var _stick_center := Vector2.ZERO  # 视口坐标
 var _buttons := {}
 var _button_methods := {}
 var _button_touches := {}  # 触控 index -> 按钮名称
+var _button_icons := {}  # 按钮名称 -> TextureRect（贴图）
 const STICK_RADIUS := 110.0
 const KNOB_RADIUS := 48.0
 const STICK_MARGIN := 70.0
@@ -55,24 +56,29 @@ func _build_speed() -> void:
 	_speed_label.offset_bottom = 84
 	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
-func _circle(color: Color, radius: float) -> Panel:
+func _circle(color: Color, radius: float, border := Color(1, 1, 1, 0.35), border_w := 2) -> Panel:
 	var p := Panel.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
 	style.set_corner_radius_all(int(radius))
+	style.set_border_width_all(border_w)
+	style.border_color = border
+	style.shadow_color = Color(0, 0, 0, 0.45)
+	style.shadow_size = 10
+	style.shadow_offset = Vector2(0, 4)
 	p.add_theme_stylebox_override("panel", style)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return p
 
 func _build_stick() -> void:
-	_stick_base = _circle(Color(1, 1, 1, 0.14), STICK_RADIUS)
+	_stick_base = _circle(Color(0.10, 0.20, 0.32, 0.45), STICK_RADIUS, Color(0.25, 0.85, 1.0, 0.85), 3)
 	_stick_base.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_stick_base.offset_left = STICK_MARGIN
 	_stick_base.offset_top = -STICK_MARGIN - STICK_RADIUS * 2
 	_stick_base.offset_right = STICK_MARGIN + STICK_RADIUS * 2
 	_stick_base.offset_bottom = -STICK_MARGIN
 	add_child(_stick_base)
-	_stick_knob = _circle(Color(1, 0.55, 0.15, 0.75), KNOB_RADIUS)
+	_stick_knob = _circle(Color(0.96, 0.98, 1.0, 0.95), KNOB_RADIUS, Color(0.25, 0.85, 1.0, 0.9), 3)
 	_stick_knob.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	add_child(_stick_knob)
 
@@ -116,7 +122,12 @@ func _is_button_held(btn_name: String) -> bool:
 func _update_button_visual(btn_name: String) -> void:
 	var b := _buttons.get(btn_name) as Button
 	if b:
-		b.set_pressed_no_signal(_is_button_held(btn_name))
+		var held := _is_button_held(btn_name)
+		b.set_pressed_no_signal(held)
+		var icon := _button_icons.get(btn_name) as TextureRect
+		if icon:
+			var suffix := "_pressed" if held else ""
+			icon.texture = load("res://assets/ui/" + String(icon.get_meta("texture_name")) + suffix + ".png") as Texture2D
 
 func _press_button_touch(index: int, btn_name: String) -> void:
 	_button_touches[index] = btn_name
@@ -189,35 +200,37 @@ func simulate_button_touch(btn_name: String, index: int, pressed: bool) -> void:
 	t.position = b.get_global_rect().get_center()
 	_input(t)
 
-func _make_button(text: String, offset_pos: Vector2, color: Color, method: String) -> void:
+func _make_button(text: String, texture_name: String, offset_pos: Vector2, diameter: float, method: String) -> void:
 	var b := Button.new()
-	b.text = text
-	b.add_theme_font_size_override("font_size", 34)
+	b.text = ""
 	b.focus_mode = Control.FOCUS_NONE
 	b.toggle_mode = true
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(75)
-	b.add_theme_stylebox_override("normal", style)
-	var pressed := style.duplicate() as StyleBoxFlat
-	pressed.bg_color = color.lightened(0.35)
-	b.add_theme_stylebox_override("pressed", pressed)
-	b.add_theme_stylebox_override("hover", style)
+	# 按键贴图：用户提供的设计图切图（tools/crop_user_buttons.py），含标签牌，普通/按下两态
+	b.flat = true
+	var icon := TextureRect.new()
+	icon.texture = load("res://assets/ui/" + texture_name + ".png") as Texture2D
+	icon.set_meta("texture_name", texture_name)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_SCALE
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(icon)
+	_button_icons[text] = icon
 	b.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	b.offset_left = offset_pos.x
 	b.offset_top = offset_pos.y
-	b.offset_right = offset_pos.x + 150
-	b.offset_bottom = offset_pos.y + 150
+	b.offset_right = offset_pos.x + diameter
+	b.offset_bottom = offset_pos.y + diameter * 400.0 / 390.0
 	add_child(b)
 	_buttons[text] = b
 	_button_methods[text] = method
 
 func _build_buttons() -> void:
-	_make_button("战刃", Vector2(-190, -430), Color(0.85, 0.45, 0.08, 0.85), "set_touch_blade")
-	_make_button("刹车", Vector2(-380, -250), Color(0.65, 0.12, 0.10, 0.85), "set_touch_brake")
-	_make_button("倒车", Vector2(-380, -430), Color(0.20, 0.32, 0.72, 0.85), "set_touch_reverse")
-	_make_button("加速", Vector2(-190, -250), Color(0.10, 0.55, 0.25, 0.85), "set_touch_throttle")
+	_make_button("加速", "btn_throttle", Vector2(-230, -260), 185, "set_touch_throttle")
+	_make_button("战刃", "btn_blade", Vector2(-220, -480), 165, "set_touch_blade")
+	_make_button("刹车", "btn_brake", Vector2(-450, -250), 155, "set_touch_brake")
+	_make_button("倒车", "btn_reverse", Vector2(-440, -445), 135, "set_touch_reverse")
 
 func _process(_delta: float) -> void:
 	if _vehicle and _speed_label:
