@@ -19,8 +19,17 @@ var _wheel_dir_ok := false
 var _pitch_accel_ok := false
 var _base_checks_ok := false
 var _brake_no_reverse := false
+var _match_over := false
+var _out_timer := {"player": 0.0, "opponent": 0.0}
+var _combat_demo := false
+var _player_start := Transform3D.IDENTITY
+var _opponent_start := Transform3D.IDENTITY
 
 func _ready() -> void:
+	_player_start = $Player.global_transform
+	_opponent_start = $Opponent.global_transform
+	$HUD.bind_combat($Player/Combatant, $Opponent/Combatant)
+	$HUD.on_restart = restart_match
 	var arena := $Arena
 	var rig := $CameraRig
 	if arena and rig:
@@ -60,6 +69,11 @@ func _ready() -> void:
 				var b: Button = $HUD._buttons[btn_name]
 				b.toggle_mode = true
 				b.button_pressed = true
+		if arg == "--combat-demo":
+			_combat_demo = true
+		if arg.begins_with("--force-result="):
+			var forced := arg.trim_prefix("--force-result=")
+			call_deferred("_force_result", forced)
 		if arg == "--autodrive":
 			var player := $Player
 			player.set_touch_throttle(true)
@@ -79,7 +93,77 @@ func _process(_delta: float) -> void:
 		get_tree().quit()
 
 
+func _force_result(result: String) -> void:
+	# 调试/截图：强制结算（win 时把对手耐久打空走真实判定路径）
+	if result == "win":
+		$Opponent/Combatant.hull = 0.0
+		$Opponent/Combatant.is_disabled = true
+	elif result == "lose":
+		$Player/Combatant.hull = 0.0
+		$Player/Combatant.is_disabled = true
+	else:
+		$Player/Combatant.hull = 0.0
+		$Opponent/Combatant.hull = 0.0
+	_tick_match(0.0)
+
+func restart_match() -> void:
+	_match_over = false
+	_out_timer = {"player": 0.0, "opponent": 0.0}
+	for pair in [[$Player, _player_start], [$Opponent, _opponent_start]]:
+		var vehicle := pair[0] as VehicleController
+		vehicle.global_transform = pair[1]
+		vehicle.velocity = Vector3.ZERO
+		vehicle.speed_ms = 0.0
+		vehicle.controls_locked = false
+		(vehicle.get_node("Combatant") as VehicleCombatant).restore()
+	$HUD.hide_result()
+	$HUD.set_edge_warning("")
+	print("MATCH_RESTART")
+
+func _defeat_flags(vehicle: VehicleController, key: String, delta: float) -> Dictionary:
+	var arena := $Arena
+	var pos: Vector3 = vehicle.global_position
+	var out: bool = absf(pos.x) > arena.ARENA_HALF_X or absf(pos.z) > arena.ARENA_HALF_Z
+	_out_timer[key] = float(_out_timer[key]) + delta if out else 0.0
+	var stats := vehicle.get_node("Combatant") as VehicleCombatant
+	return {
+		"out": float(_out_timer[key]) >= 0.25,
+		"overturn": stats.overturn_timer >= 3.0,
+		"destroyed": stats.hull <= 0.0,
+	}
+
+func _tick_match(delta: float) -> void:
+	if _match_over or _selftest:
+		return
+	var outcome := CombatPhysics.evaluate_outcome(
+		_defeat_flags($Player, "player", delta),
+		_defeat_flags($Opponent, "opponent", delta))
+	# 场边警告
+	var pos: Vector3 = $Player.global_position
+	var arena := $Arena
+	var edge_dist := minf(arena.ARENA_HALF_X - absf(pos.x), arena.ARENA_HALF_Z - absf(pos.z))
+	$HUD.set_edge_warning("危险！接近场边" if edge_dist < 4.0 else "")
+	if str(outcome.result).is_empty():
+		return
+	_match_over = true
+	$Player.controls_locked = true
+	$Opponent.controls_locked = true
+	$HUD.set_edge_warning("")
+	$HUD.show_result(str(outcome.result), str(outcome.reason))
+	print("MATCH_RESULT result=", outcome.result, " reason=", outcome.reason,
+		" player_hull=", snappedf($Player/Combatant.hull, 0),
+		" opponent_hull=", snappedf($Opponent/Combatant.hull, 0))
+
 func _physics_process(_delta: float) -> void:
+	_tick_match(_delta)
+	if _combat_demo and not _match_over:
+		# 冒烟验证：玩家自动朝对手冲撞并开战刃（走真实输入来源）
+		var player := $Player
+		var local_target: Vector3 = player.to_local($Opponent.global_position)
+		var angle := atan2(local_target.x, -local_target.z)
+		player.set_touch_steer(clampf(angle * 1.7, -1.0, 1.0), true)
+		player.set_touch_throttle(true, "demo")
+		player.set_touch_blade(true, "demo")
 	if not _selftest:
 		return
 	_tick += 1
