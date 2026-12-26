@@ -314,6 +314,123 @@ This makes regressions attributable. Do not change renderer, lighting, textures 
 - Any visual or performance trade-offs.
 - Confirmation that no gameplay logic, collision geometry, damage, energy, AI or match rules were changed.
 
+
+---
+
+## 11. Asset sourcing policy — use real assets, not code-only substitutes
+
+**User requirement:** do not replace the arena, stands, audience, props, or visual effects with crude code-generated primitives. Use a deliberate mix of free AI-generated assets, permissively licensed asset libraries, and properly licensed open-source project references. Procedural geometry remains acceptable for simple collision/debug helpers, layout scaffolding, or effects that genuinely need runtime animation; it is not the default substitute for authored art.
+
+### 11.1 Preferred source catalogue
+
+| Asset need | Preferred source | What to search/download | License / conditions |
+|---|---|---|---|
+| Arena floor PBR | [Poly Haven](https://polyhaven.com/textures), [ambientCG](https://ambientcg.com/) | dark concrete, painted metal, brushed steel, rubber, paving/industrial floor; BaseColor + Normal + Roughness/Metallic/AO | Poly Haven assets are CC0. ambientCG assets are CC0. No attribution required by the license; keep source records anyway. |
+| HDRI / sky lighting | [Poly Haven HDRIs](https://polyhaven.com/hdris), [ambientCG HDRIs](https://ambientcg.com/list?category=HDRI) | overcast studio, soft daylight, stadium-like environment, sunset/twilight; choose a lighting HDRI, not necessarily a visible background | Both libraries publish assets under CC0. HDRIs can be used for environment lighting; do not assume a dramatic HDRI is automatically the right visible anime sky. |
+| Arena architecture / props | [Poly Haven Models](https://polyhaven.com/models), [Kenney Assets](https://kenney.nl/assets) | railings, barriers, industrial lights, trusses, stairs, modular architecture, screens, seating props | Poly Haven models are CC0. Kenney packs are generally published as CC0, but verify the exact asset pack's license/readme before import; retain its pack page and license file. |
+| Crowd / spectators | Kenney packs where suitable; Poly Haven models for individual static figures/props; original AI-generated low-poly crowd clusters | seated/standing audience groups, crowd silhouettes, flags, banners, seat rows | Verify each downloaded asset's own license. Do not assume a crowd model is CC0 just because the hosting site has other CC0 content. AI-generated outputs follow the generator plan/terms and source-image rights (see 11.3). |
+| VFX textures | [ambientCG](https://ambientcg.com/) for surface masks/noise; [Poly Haven](https://polyhaven.com/textures) for suitable CC0 surface maps; original hand-authored or AI-generated 2D masks for energy arcs, radial bursts, sparks and streaks | seamless noise, grunge masks, emissive streak masks, radial gradients, impact decals | ambientCG and Poly Haven assets are CC0. AI outputs require checking the exact tool/plan terms. Avoid downloading random VFX packs without an asset-level license. |
+| Open-source implementation references | [Godot demo projects](https://github.com/godotengine), [Godot Asset Library](https://godotengine.org/asset-library/asset) and selected GitHub projects | MultiMesh crowd instancing, LOD, shader techniques, particle pooling, arena scene organization, mobile rendering examples | A public GitHub repository is not automatically open-source. Inspect the repository LICENSE and any asset-specific licenses. Reuse code/assets only within the stated license; if no license is present, treat it as “all rights reserved” and use it for study only. |
+
+Official license references:
+- Poly Haven license: https://polyhaven.com/license — all site assets (HDRIs, textures and models) are CC0.
+- ambientCG license: https://ambientcg.com/license — site assets are CC0, including commercial use.
+- Kenney support/license information: https://kenney.nl/support — check the individual pack page and included license/readme; do not infer a pack's license from a search result or from another pack.
+- Creative Commons CC0: https://creativecommons.org/publicdomain/zero/1.0/
+- Creative Commons Attribution 4.0: https://creativecommons.org/licenses/by/4.0/
+
+### 11.2 Asset shortlist by Phase-1 production task
+
+**A. Ground / floor**
+- Start with one CC0 industrial concrete or painted-metal PBR set from ambientCG or Poly Haven.
+- Add a second CC0 material only for selected service panels or metal trims; avoid mixing many unrelated photo-scanned surfaces.
+- Create original competition logos, lane numbers and warning graphics as project-owned decals. Do not use a third-party brand logo as a placeholder.
+- Download 1K or 2K maps for the phone build; retain higher-resolution originals outside the runtime package if needed for later baking.
+
+**B. Sky / lighting**
+- Download one soft daylight or overcast HDRI from Poly Haven or ambientCG for lighting reference/A-B tests.
+- Keep the stylized arena sky/background authored to match the anime direction. The HDRI is a lighting asset, not a mandate to replace the original visual identity with a photorealistic panorama.
+- If the selected renderer/device path does not support the desired HDRI workflow efficiently, bake lighting/reference colors in Blender and use a simpler Godot sky.
+
+**C. Stands / spectators**
+- Prefer authored modular stand sections, railings, stairs, roof trusses, seats, spotlights and scoreboard props from CC0 libraries or original AI-generated models.
+- Build the visual silhouette from actual authored modular assets; use instancing/merged static meshes for repetition.
+- Crowd can be represented by authored low-poly crowd clusters, licensed crowd models, or original AI-generated groups. For distant tiers use low-detail silhouettes/cards. Do not create hundreds of individually animated high-poly people in Phase 1.
+- Keep AI-generated crowd faces generic and small at gameplay camera distance; inspect for malformed geometry, merged bodies, inconsistent scale and broken UVs before use.
+
+**D. Blade aura / collision VFX**
+- Use original project-authored radial masks, arc masks and energy streaks, or generate them with an AI image tool whose output terms allow the intended use.
+- For the three-layer effect, use separate texture inputs: (1) inner-core gradient/noise mask, (2) structured ring/arc mask, (3) sparse outer streak/particle mask.
+- Use CC0 noise/grunge textures from ambientCG or Poly Haven only as subtle breakup/noise inputs, not as a substitute for the distinctive blade-energy artwork.
+- Never assume an image found through a search engine is free to use. Confirm its source page and license.
+
+### 11.3 AI-generated assets — rights and quality gate
+
+AI generation is an approved asset-production route, but **the tool name alone does not determine the license**. Save the exact terms that applied on the generation date.
+
+Examples of current provider terms to illustrate why this check matters:
+- Meshy states that Free-plan generated models are under CC BY 4.0 and require attribution; paid-plan private outputs have different rights. Check the generation plan and current terms for each model: https://help.meshy.ai/en/articles/16102098-can-i-use-meshy-assets-commercially
+- Tripo's terms distinguish free outputs and paid content; free outputs may be public and broadly reusable, while paid content has different ownership/privacy treatment. Check the current Terms and the actual generation mode before relying on exclusivity: https://www.tripo3d.ai/terms
+
+These are examples, not endorsements or a claim that every free tier is suitable for this project.
+
+AI asset rules:
+1. Prefer original prompts and project-created concept art. Do not upload copyrighted anime screenshots, another artist's character sheet, trademarked logos, or third-party models unless the project has the necessary rights.
+2. Do not prompt an AI service to reproduce an existing copyrighted character/model exactly. For this fan-project context, distinguish original arena props and generic spectators from protected character/vehicle designs; obtain appropriate rights for any protected source material used.
+3. For each generated asset, record the provider, model/tool version if shown, account plan, generation date, output license/terms URL, prompt/reference provenance, and required attribution.
+4. Check whether the generated result is private, public, CC BY, CC0, or governed by another platform license. “Free download” is not a license.
+5. Inspect and clean the output in Blender: scale, origin, transforms, normals, topology, UVs, material slots, texture paths, polygon count, and GLB export. AI output is a starting asset, not automatically game-ready.
+6. For mobile, simplify generated meshes, bake detail into normal maps where appropriate, use texture atlases, and create LODs. Do not import a raw high-poly generation directly into the Android build.
+7. Do not claim exclusive ownership or copyright in an output unless the generator terms and applicable law support that claim.
+
+### 11.4 Open-source project reuse rules
+
+Use open-source projects first as **implementation references** for:
+- MultiMesh crowd instancing and static batching.
+- LOD and visibility-range setup.
+- Mobile-friendly shader and particle techniques.
+- Arena/stadium scene organization.
+- Pooling and lifetime management for impact particles.
+- Godot 4.x material, import and export settings.
+
+Before copying code, shaders, textures, meshes, sounds or scenes:
+- Inspect the repository's root LICENSE and any nested asset license/readme.
+- Check whether the license applies to code only or also to bundled art/audio.
+- Preserve required copyright/license notices.
+- For MIT/BSD/Apache code, include the required notices; Apache-2.0 also has NOTICE/patent terms to observe.
+- For GPL/AGPL or other reciprocal licenses, do not copy into the game until compatibility and distribution obligations have been reviewed.
+- For CC BY assets, record creator, title, source URL, license URL and modifications; provide attribution in the game's credits and/or bundled THIRD_PARTY_NOTICES.md.
+- For CC BY-SA assets, check ShareAlike obligations before modifying or distributing.
+- If no explicit license is provided, do not copy or ship the asset/code. A public repository, GitHub visibility, or “free” label does not grant reuse permission.
+
+### 11.5 Required asset manifest in the repository
+
+When assets are actually imported in a later implementation PR, add or update an asset manifest (suggested path: `docs/asset_licenses.md` or `assets/THIRD_PARTY_NOTICES.md`). Do not create placeholder entries for assets that have not been selected/downloaded.
+
+Each entry must include:
+- In-game asset name and repository path.
+- Source library / creator / exact asset page URL.
+- Exact license identifier and license URL (e.g. CC0 1.0, CC BY 4.0, MIT).
+- Download or generation date.
+- Modifications made (resize, compression, retopology, recolor, atlas, LOD, etc.).
+- Required attribution text, if any.
+- For AI assets: provider, plan, tool/model version if available, generation date, applicable terms URL, and source-image rights confirmation.
+
+Keep the original license/readme file alongside downloaded asset packs where practical. The manifest is the auditable record; “free asset” is not sufficient metadata.
+
+### 11.6 Phase-1 asset acceptance checklist
+
+Before an asset is merged into the game:
+- [ ] It has a verified source page and a license compatible with the intended distribution.
+- [ ] Its license/attribution data is recorded in the asset manifest.
+- [ ] It is not a copyrighted anime screenshot, unlicensed fan model, trademarked logo or unknown-source download.
+- [ ] It matches the original-anime + modern-rendering direction rather than generic photorealistic racing art.
+- [ ] It has been inspected in Blender/Godot for scale, UVs, normals, materials and visual artifacts.
+- [ ] Texture dimensions/compression and mesh complexity are appropriate for MEIZU 18 Pro.
+- [ ] It does not introduce unnecessary transparent layers, real-time shadow casters or excessive draw calls.
+- [ ] It is tested in the actual Android export, not only in the desktop editor.
+
+
 ---
 
 ## 9. Explicitly deferred (not Phase 1)
