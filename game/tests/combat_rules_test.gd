@@ -42,11 +42,11 @@ func _test_zone_multipliers() -> void:
 
 func _test_aura_clash_tiers() -> void:
 	_check(Combat.classify_aura_clash(1.0, 0.91) == Combat.AURA_EVEN, "gap below 0.10 is even")
-	_check(Combat.classify_aura_clash(1.0, 0.90) == Combat.AURA_SLIGHT, "gap 0.10 enters slight tier")
+	_check(Combat.classify_aura_clash(10.0, 9.0) == Combat.AURA_SLIGHT, "gap 0.10 enters slight tier")
 	_check(Combat.classify_aura_clash(1.0, 0.76) == Combat.AURA_SLIGHT, "gap below 0.25 remains slight")
-	_check(Combat.classify_aura_clash(1.0, 0.75) == Combat.AURA_CLEAR, "gap 0.25 enters clear tier")
+	_check(Combat.classify_aura_clash(4.0, 3.0) == Combat.AURA_CLEAR, "gap 0.25 enters clear tier")
 	_check(Combat.classify_aura_clash(1.0, 0.56) == Combat.AURA_CLEAR, "gap below 0.45 remains clear")
-	_check(Combat.classify_aura_clash(1.0, 0.55) == Combat.AURA_SUPPRESS, "gap 0.45 enters suppression tier")
+	_check(Combat.classify_aura_clash(20.0, 11.0) == Combat.AURA_SUPPRESS, "gap 0.45 enters suppression tier")
 
 func _test_energy_and_rpm() -> void:
 	var c := Combatant.new()
