@@ -15,8 +15,15 @@ var _blade_moved := false
 var _start_yaw := 0.0
 var _blade_y0 := 0.0
 var _wheel_x0 := 0.0
+var _wheel_dir_ok := false
+var _pitch_accel_ok := false
 
 func _ready() -> void:
+	var arena := $Arena
+	var rig := $CameraRig
+	if arena and rig:
+		rig.bounds_half_size = Vector2(arena.ARENA_HALF_X - 1.2, arena.ARENA_HALF_Z - 1.2)
+		rig._snap()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture="):
 			_capture_path = arg.trim_prefix("--capture=")
@@ -27,19 +34,17 @@ func _ready() -> void:
 			_start_yaw = $Player.rotation.y
 		if arg == "--capture-closeup":
 			# 近距离侧面机位，验证四轮接地
-			var rig := $CameraRig
-			rig.set_process(false)
+			rig.set_physics_process(false)
 			var cam := $CameraRig/Camera3D
 			rig.global_position = $Player.global_position + Vector3(7.5, 1.6, 0)
 			cam.look_at($Player.global_position + Vector3(0, 0.55, 0), Vector3.UP)
 		if arg == "--capture-stick":
-			# 模拟摇杆右上推 + 右手加速/战刃按钮按下（多点触控状态截图）
+			# 模拟摇杆右上推 + 右手加速/战刃按钮按下（走真实多点触控路径）
 			$HUD.simulate_stick(0.75, -0.65)
-			$Player.set_touch_throttle(true, "button")
-			$Player.set_touch_blade(true, "button")
+			$HUD.simulate_button_touch("加速", 91, true)
+			$HUD.simulate_button_touch("战刃", 92, true)
 			for btn_name in ["加速", "战刃"]:
 				var b: Button = $HUD._buttons[btn_name]
-				# 非 toggle 按钮设置 button_pressed 不会改变外观，临时开启 toggle_mode 仅用于截图表现按下态
 				b.toggle_mode = true
 				b.button_pressed = true
 		if arg == "--autodrive":
@@ -83,6 +88,11 @@ func _physics_process(_delta: float) -> void:
 		if player._model and player._model.wheels.size() > 0:
 			_wheel_x0 = player._model.wheels[0].rotation.x
 	elif _tick == 90:
+		# 前进阶段：车轮绕 X 应负转（车头 -Z 前进滚动），加速俯仰应抬头为正
+		if player._model and player._model.wheels.size() > 0:
+			_wheel_dir_ok = player._model.wheels[0].rotation.x < _wheel_x0 - 0.5
+		if player._model and player._model.body_root:
+			_pitch_accel_ok = player._model.body_root.rotation.x > 0.005
 		player.set_touch_steer(1.0, true)  # 高速大转向触发漂移
 	elif _tick == 210:
 		player.set_touch_throttle(false)
@@ -102,6 +112,17 @@ func _physics_process(_delta: float) -> void:
 		$HUD._reset_stick()
 		var multi_ok: bool = player._any_source("throttle")
 		player.set_touch_throttle(false, "button")
+		# 第一批断言：三按钮多指同时按住，释放一指不清除其他来源
+		$HUD.simulate_button_touch("加速", 11, true)
+		$HUD.simulate_button_touch("刹车", 12, true)
+		$HUD.simulate_button_touch("战刃", 13, true)
+		var btn_all: bool = player._any_source("throttle") and player._any_source("brake") and player._any_source("blade")
+		$HUD.simulate_button_touch("加速", 11, false)
+		var btn_release_ok: bool = not player._any_source("throttle") and player._any_source("brake") and player._any_source("blade")
+		$HUD.simulate_button_touch("刹车", 12, false)
+		$HUD.simulate_button_touch("战刃", 13, false)
+		var pitch_brake_ok: bool = player._model != null and player._model.body_root != null \
+			and player._model.body_root.rotation.x < -0.005
 		# 修复断言4：摇杆旋钮在视口内且与底座同心（锚点坐标修复）
 		var knob_c: Vector2 = $HUD._stick_knob.get_global_rect().get_center()
 		var base_c: Vector2 = $HUD._stick_base.get_global_rect().get_center()
@@ -117,11 +138,15 @@ func _physics_process(_delta: float) -> void:
 		var drift_grip_ok := _max_drift_lat > 0.8  # 漂移必须产生横向滑移，而非只改标志位
 		var ok: bool = _max_speed > 14.0 and turned > 0.5 and player.speed_ms < -2.0 \
 			and _saw_drift and drift_grip_ok and grounded and stick_on and stick_reset and multi_ok and hud_ok \
-			and heading_ok and _blade_moved and _wheel_moved
+			and heading_ok and _blade_moved and _wheel_moved \
+			and btn_all and btn_release_ok and _wheel_dir_ok and _pitch_accel_ok and pitch_brake_ok
 		print("SELFTEST max_speed=", snappedf(_max_speed, 0.1), " turned_rad=", snappedf(turned, 0.01),
 			" drift=", _saw_drift, " drift_lat_max=", snappedf(_max_drift_lat, 0.1), " final_speed=", snappedf(player.speed_ms, 0.1),
 			" pos=", player.global_position, " grounded=", grounded,
 			" stick_on=", stick_on, " stick_reset=", stick_reset, " multi=", multi_ok,
 			" hud_knob_centered=", hud_ok, " heading_front_negz=", heading_ok,
-			" blade_rot_y=", _blade_moved, " wheel_rot_x=", _wheel_moved, " result=", "PASS" if ok else "FAIL")
+			" blade_rot_y=", _blade_moved, " wheel_rot_x=", _wheel_moved,
+			" btn_all=", btn_all, " btn_release=", btn_release_ok,
+			" wheel_dir=", _wheel_dir_ok, " pitch_accel=", _pitch_accel_ok,
+			" pitch_brake=", pitch_brake_ok, " result=", "PASS" if ok else "FAIL")
 		get_tree().quit(0 if ok else 1)

@@ -12,6 +12,8 @@ var _stick_knob: Panel
 var _stick_touch := -1
 var _stick_center := Vector2.ZERO  # 视口坐标
 var _buttons := {}
+var _button_methods := {}
+var _button_touches := {}  # 触控 index -> 按钮名称
 const STICK_RADIUS := 110.0
 const KNOB_RADIUS := 48.0
 const STICK_MARGIN := 70.0
@@ -98,18 +100,58 @@ func _reset_stick() -> void:
 		_vehicle.set_touch_throttle(false, "stick")
 		_vehicle.set_touch_brake(false, "stick")
 
+func _hit_button(pos: Vector2) -> String:
+	for btn_name: String in _buttons:
+		var b := _buttons[btn_name] as Button
+		if b and b.get_global_rect().has_point(pos):
+			return btn_name
+	return ""
+
+func _is_button_held(btn_name: String) -> bool:
+	for held_name in _button_touches.values():
+		if held_name == btn_name:
+			return true
+	return false
+
+func _update_button_visual(btn_name: String) -> void:
+	var b := _buttons.get(btn_name) as Button
+	if b:
+		b.set_pressed_no_signal(_is_button_held(btn_name))
+
+func _press_button_touch(index: int, btn_name: String) -> void:
+	_button_touches[index] = btn_name
+	_update_button_visual(btn_name)
+	if _vehicle:
+		_vehicle.call(_button_methods[btn_name], true, "button_%d" % index)
+
+func _release_button_touch(index: int) -> void:
+	var btn_name: String = _button_touches[index]
+	_button_touches.erase(index)
+	_update_button_visual(btn_name)
+	if _vehicle:
+		_vehicle.call(_button_methods[btn_name], false, "button_%d" % index)
+
 func _input(event: InputEvent) -> void:
 	# 只处理触摸事件：桌面鼠标经 emulate_touch_from_mouse 转成触摸；
-	# 触摸生成的模拟鼠标事件只供右侧 Button 使用，摇杆不重复处理，避免 index 串扰
+	# 右侧按钮设为 MOUSE_FILTER_IGNORE，统一在此按 index 做命中与释放跟踪，避免模拟鼠标干扰多点触控
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
-		if t.pressed and not t.canceled and _stick_touch == -1:
+		if t.pressed and not t.canceled:
+			if _button_touches.has(t.index):
+				_release_button_touch(t.index)
 			var vp := get_viewport().get_visible_rect().size
-			if t.position.x < vp.x * 0.45 and t.position.distance_to(_stick_center) < STICK_RADIUS * 2.4:
+			if _stick_touch == -1 and t.position.x < vp.x * 0.45 and t.position.distance_to(_stick_center) < STICK_RADIUS * 2.4:
 				_stick_touch = t.index
 				_update_stick(t.position)
-		elif (not t.pressed or t.canceled) and t.index == _stick_touch:
-			_reset_stick()
+			elif t.index != _stick_touch:
+				var btn_name := _hit_button(t.position)
+				if not btn_name.is_empty():
+					_press_button_touch(t.index, btn_name)
+		elif not t.pressed or t.canceled:
+			if t.index == _stick_touch:
+				_reset_stick()
+			if _button_touches.has(t.index):
+				_release_button_touch(t.index)
 	elif event is InputEventScreenDrag:
 		var d := event as InputEventScreenDrag
 		if d.index == _stick_touch:
@@ -136,11 +178,24 @@ func simulate_stick(nx: float, ny: float) -> void:
 	_stick_touch = 4242
 	_update_stick(_stick_center + Vector2(nx, ny) * STICK_RADIUS)
 
+## 调试/自测用：模拟按钮触控按下/释放，走与真实触控相同的 _input 处理路径
+func simulate_button_touch(btn_name: String, index: int, pressed: bool) -> void:
+	var b := _buttons.get(btn_name) as Button
+	if b == null:
+		return
+	var t := InputEventScreenTouch.new()
+	t.index = index
+	t.pressed = pressed
+	t.position = b.get_global_rect().get_center()
+	_input(t)
+
 func _make_button(text: String, offset_pos: Vector2, color: Color, method: String) -> void:
 	var b := Button.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", 34)
 	b.focus_mode = Control.FOCUS_NONE
+	b.toggle_mode = true
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
 	style.set_corner_radius_all(75)
@@ -156,12 +211,7 @@ func _make_button(text: String, offset_pos: Vector2, color: Color, method: Strin
 	b.offset_bottom = offset_pos.y + 150
 	add_child(b)
 	_buttons[text] = b
-	b.button_down.connect(func() -> void:
-		if _vehicle:
-			_vehicle.call(method, true, "button"))
-	b.button_up.connect(func() -> void:
-		if _vehicle:
-			_vehicle.call(method, false, "button"))
+	_button_methods[text] = method
 
 func _build_buttons() -> void:
 	_make_button("战刃", Vector2(-190, -430), Color(0.85, 0.45, 0.08, 0.85), "set_touch_blade")
