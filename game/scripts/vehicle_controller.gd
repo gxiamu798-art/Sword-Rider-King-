@@ -196,14 +196,14 @@ func _tick_combat_cooldowns(delta: float) -> void:
 
 func _resolve_vehicle_collisions(velocity_before_collision: Vector3) -> void:
 	var attacker_stats := get_node_or_null("Combatant") as VehicleCombatant
-	if attacker_stats == null:
+	if attacker_stats == null or attacker_stats.is_disabled:
 		return
 	for index in range(get_slide_collision_count()):
 		var collision := get_slide_collision(index)
 		var other := collision.get_collider() as VehicleController
 		if other == null or other == self:
 			continue
-		# 不依赖实例顺序；首次检测到接触的一方结算，并给双方写入冷却，避免重复扣血。
+		# 首次检测到接触的一方统一结算双方损伤，并给双方写入冷却，避免重复结算。
 		var other_stats := other.get_node_or_null("Combatant") as VehicleCombatant
 		if other_stats == null or other_stats.is_disabled:
 			continue
@@ -212,7 +212,8 @@ func _resolve_vehicle_collisions(velocity_before_collision: Vector3) -> void:
 			continue
 		var normal := -collision.get_normal() # 从本车（攻击方）指向对方
 		var relative_velocity := velocity_before_collision - other.velocity
-		var defender_local_point := other.to_local(collision.get_position())
+		var contact_point := collision.get_position()
+		var defender_local_point := other.to_local(contact_point)
 		var hit_result := CombatPhysics.resolve_vehicle_contact(
 			attacker_stats.mass_kg,
 			other_stats.mass_kg,
@@ -229,6 +230,20 @@ func _resolve_vehicle_collisions(velocity_before_collision: Vector3) -> void:
 		_combat_hit_cooldowns[other_id] = 0.35
 		other._combat_hit_cooldowns[get_instance_id()] = 0.35
 		other_stats.receive_contact(hit_result)
+		# 对本车也按反向接触计算一次：双方各自使用自己的受击位置、装甲和防御值。
+		var attacker_local_point := to_local(contact_point)
+		var reverse_hit_result := CombatPhysics.resolve_vehicle_contact(
+			other_stats.mass_kg,
+			attacker_stats.mass_kg,
+			-relative_velocity,
+			-normal,
+			attacker_local_point,
+			attacker_stats.half_extents,
+			other_stats.attack_power,
+			attacker_stats.defense,
+			CombatPhysics.PART_BODY
+		)
+		attacker_stats.receive_contact(reverse_hit_result)
 		# CharacterBody3D 不会自动推动另一个 CharacterBody3D，按冲量/质量补上速度交换。
 		apply_combat_impulse(-normal, float(hit_result.impulse), attacker_stats.mass_kg)
 		other.apply_combat_impulse(normal, float(hit_result.impulse), other_stats.mass_kg)
