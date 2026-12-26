@@ -9,8 +9,14 @@ class_name VehicleModel
 ## 造型按用户提供的动画与多角度参考图重做，见 docs/longzhanqi_reference.md。
 
 const MODEL_PATH := "res://assets/vehicles/longzhanqi.glb"
+const DEFAULT_AURA_POS := Vector3(0.0, 0.78, -0.50)  # 回退值：build_longzhanqi.py (0,0.50,0.78) -> Godot (0,0.78,-0.50)
+# 车轮名义半径回退值（与 build_longzhanqi.py 一致：前轮 0.19、后轮 0.33；含胎齿外径约 0.2033 / 0.3531）
+const DEFAULT_FRONT_WHEEL_RADIUS := 0.19
+const DEFAULT_REAR_WHEEL_RADIUS := 0.33
+const MIN_WHEEL_RADIUS := 0.05
 
 var wheels: Array[Node3D] = []
+var wheel_radii: Array[float] = []
 var front_pivots: Array[Node3D] = []
 var blade: Node3D
 var aura: MeshInstance3D
@@ -33,6 +39,9 @@ func _ready() -> void:
 		var w := model.find_child(wheel_name, true, false) as Node3D
 		if w:
 			wheels.append(w)
+			var is_front: bool = wheel_name.begins_with("WheelF")
+			var fallback := DEFAULT_FRONT_WHEEL_RADIUS if is_front else DEFAULT_REAR_WHEEL_RADIUS
+			wheel_radii.append(_measure_wheel_radius(w, fallback))
 		else:
 			push_error("模型缺少车轮节点: " + wheel_name)
 	for pivot_name in ["WheelFL_Pivot", "WheelFR_Pivot"]:
@@ -106,6 +115,7 @@ func _build_placeholder() -> void:
 			mi.position = Vector3.ZERO
 		parent_node.add_child(mi)
 		wheels.append(mi)
+		wheel_radii.append(r)
 	model_complete = true
 
 func _placeholder_box(size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
@@ -119,6 +129,52 @@ func _placeholder_box(size: Vector3, pos: Vector3, color: Color) -> MeshInstance
 	mi.position = pos
 	body_root.add_child(mi)
 	return mi
+func get_wheel_radius(index: int) -> float:
+	if index >= 0 and index < wheel_radii.size():
+		return maxf(wheel_radii[index], MIN_WHEEL_RADIUS)
+	if index >= 0 and index < wheels.size():
+		var is_front := String(wheels[index].name).begins_with("WheelF")
+		return DEFAULT_FRONT_WHEEL_RADIUS if is_front else DEFAULT_REAR_WHEEL_RADIUS
+	return DEFAULT_REAR_WHEEL_RADIUS
+
+func _measure_wheel_radius(wheel: Node3D, fallback: float) -> float:
+	if wheel == null:
+		return maxf(fallback, MIN_WHEEL_RADIUS)
+	var bounds := [INF, -INF, INF, -INF]  # min_y, max_y, min_z, max_z（轮轴父空间）
+	var base_xf := Transform3D(wheel.transform.basis, Vector3.ZERO)
+	_collect_wheel_yz_bounds(wheel, base_xf, bounds)
+	if bounds[0] == INF:
+		return maxf(fallback, MIN_WHEEL_RADIUS)
+	var r := maxf(bounds[1] - bounds[0], bounds[3] - bounds[2]) * 0.5
+	return r if r >= MIN_WHEEL_RADIUS else maxf(fallback, MIN_WHEEL_RADIUS)
+
+func _collect_wheel_yz_bounds(node: Node, rel_xf: Transform3D, bounds: Array) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			var aabb := mi.mesh.get_aabb()
+			for i in range(8):
+				var p := rel_xf * aabb.get_endpoint(i)
+				bounds[0] = minf(bounds[0], p.y)
+				bounds[1] = maxf(bounds[1], p.y)
+				bounds[2] = minf(bounds[2], p.z)
+				bounds[3] = maxf(bounds[3], p.z)
+	for child in node.get_children():
+		if child is Node3D:
+			_collect_wheel_yz_bounds(child, rel_xf * (child as Node3D).transform, bounds)
+
+func get_blade_local_position() -> Vector3:
+	if blade == null or body_root == null:
+		return DEFAULT_AURA_POS
+	var xf := Transform3D.IDENTITY
+	var cur: Node = blade
+	while cur != null and cur != body_root:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	if cur != body_root:
+		return DEFAULT_AURA_POS
+	return xf.origin
 
 func _build_aura() -> void:
 	# 气浪环（攻击时显形，程序生成，不在 GLB 内）
@@ -138,8 +194,8 @@ func _build_aura() -> void:
 	m.emission_energy_multiplier = 1.6
 	torus.material = m
 	aura.mesh = torus
-	# 战刃圆盘中心（与 GLB BladeRotor 一致：Blender (0, 0.50, 0.78) -> Godot (0, 0.78, -0.50)）
+	# 优先引用 BladeRotor 节点在 body_root 下的本地坐标（GLB 中心约 (0, 0.78, -0.50)），避免随战刃重复自转
 	# TorusMesh 默认躺在 XZ 平面，正好水平环绕圆盘战刃
-	aura.position = Vector3(0, 0.78, -0.50)
+	aura.position = get_blade_local_position()
 	aura.visible = false
 	body_root.add_child(aura)
