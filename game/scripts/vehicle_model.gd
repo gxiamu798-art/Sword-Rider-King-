@@ -22,13 +22,16 @@ var blade: Node3D
 var aura: MeshInstance3D
 var body_root: Node3D
 var model_complete := false  # 四轮/双枢轴/战刃齐全才为 true
+var using_placeholder := false
 
 func _ready() -> void:
 	body_root = Node3D.new()
 	add_child(body_root)
 	var packed := load(MODEL_PATH) as PackedScene
 	if packed == null:
-		push_error("龙战骑模型加载失败: " + MODEL_PATH)
+		push_error("龙战骑模型加载失败: " + MODEL_PATH + "（请先运行 tools/build_longzhanqi.py 生成 GLB）")
+		_build_placeholder()
+		_build_aura()
 		return
 	var model := packed.instantiate() as Node3D
 	body_root.add_child(model)
@@ -55,6 +58,77 @@ func _ready() -> void:
 		push_error("龙战骑模型不完整: 车轮 %d/4 枢轴 %d/2 战刃 %s" % [wheels.size(), front_pivots.size(), "有" if blade else "缺"])
 	_build_aura()
 
+## GLB 缺失时的占位车体（红金配色，车头朝 -Z，轮底贴地），避免只剩隐形碰撞盒。
+func _build_placeholder() -> void:
+	using_placeholder = true
+	var chassis := _placeholder_box(Vector3(2.4, 0.8, 4.6), Vector3(0, 0.55, 0), Color(0.45, 0.05, 0.05))
+	_placeholder_box(Vector3(1.8, 0.5, 2.8), Vector3(0, 1.15, 0.2), Color(0.72, 0.02, 0.02))
+	chassis.name = "PlaceholderChassis"
+	# 占位圆盘战刃，保证 BladeRotor 逻辑与视觉反馈可用
+	var rotor := MeshInstance3D.new()
+	rotor.name = "BladeRotor"
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 1.24
+	cyl.bottom_radius = 1.24
+	cyl.height = 0.18
+	rotor.mesh = cyl
+	var silver := StandardMaterial3D.new()
+	silver.albedo_color = Color(0.78, 0.8, 0.84)
+	silver.metallic = 0.85
+	rotor.material_override = silver
+	rotor.position = Vector3(0, 0.78, -0.50)
+	body_root.add_child(rotor)
+	blade = rotor
+	# 占位四轮（轮心高度=半径，轮底贴地），保留转向枢轴层级
+	var wheel_defs := [
+		["WheelFL", Vector3(-1.0, 0.19, -1.30), 0.19, true],
+		["WheelFR", Vector3(1.0, 0.19, -1.30), 0.19, true],
+		["WheelRL", Vector3(-1.0, 0.33, 1.22), 0.33, false],
+		["WheelRR", Vector3(1.0, 0.33, 1.22), 0.33, false],
+	]
+	for wheel_def in wheel_defs:
+		var pos: Vector3 = wheel_def[1]
+		var r: float = wheel_def[2]
+		var parent_node: Node3D = body_root
+		if wheel_def[3]:
+			var pivot := Node3D.new()
+			pivot.name = String(wheel_def[0]) + "_Pivot"
+			pivot.position = pos
+			body_root.add_child(pivot)
+			parent_node = pivot
+			front_pivots.append(pivot)
+		var mi := MeshInstance3D.new()
+		mi.name = wheel_def[0]
+		var cm := CylinderMesh.new()
+		cm.top_radius = r
+		cm.bottom_radius = r
+		cm.height = 0.2
+		mi.mesh = cm
+		# 圆柱默认沿 Y，转成沿 X 的车轮轴
+		mi.rotation_degrees.z = 90.0
+		var wm := StandardMaterial3D.new()
+		wm.albedo_color = Color(0.04, 0.10, 0.32)
+		mi.material_override = wm
+		if parent_node == body_root:
+			mi.position = pos
+		else:
+			mi.position = Vector3.ZERO
+		parent_node.add_child(mi)
+		wheels.append(mi)
+		wheel_radii.append(r)
+	model_complete = true
+
+func _placeholder_box(size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	mi.material_override = m
+	mi.position = pos
+	body_root.add_child(mi)
+	return mi
 func get_wheel_radius(index: int) -> float:
 	if index >= 0 and index < wheel_radii.size():
 		return maxf(wheel_radii[index], MIN_WHEEL_RADIUS)
@@ -120,7 +194,7 @@ func _build_aura() -> void:
 	m.emission_energy_multiplier = 1.6
 	torus.material = m
 	aura.mesh = torus
-	# 优先引用 BladeRotor 节点在 body_root 下的本地坐标（保持兄弟节点关系，避免随战刃重复自转）
+	# 优先引用 BladeRotor 节点在 body_root 下的本地坐标（GLB 中心约 (0, 0.78, -0.50)），避免随战刃重复自转
 	# TorusMesh 默认躺在 XZ 平面，正好水平环绕圆盘战刃
 	aura.position = get_blade_local_position()
 	aura.visible = false

@@ -5,8 +5,17 @@
 ## 环境信息
 - Godot：`4.8.stable.official.6b1d9928d`（`~/workspace/godot/godot`）
 - 图形环境：无硬件 GPU；支持 `xvfb-run` + Mesa `llvmpipe` OpenGL 4.5 Compatibility 软件渲染
-- 分支：`antigravity/bugfix-0.1.6`
-- 已知环境缺失：本仓库无 `game/assets/vehicles/longzhanqi.glb`（完整模型在 `~/workspace/qirenwang-research/game/`，未复制入仓库）
+- 0.1.7 合并验证环境含本地生成的 `game/assets/vehicles/longzhanqi.glb`（二进制随 Release 发布，不入源码仓库）
+
+---
+
+## 0.1.7 合并验证（2026-12-26）
+- 合并：`main`（`f9f2dd7`）与 `antigravity/bugfix-0.1.6`（`cd2170e`），冲突文件 `arena.gd`、`main.gd`、`vehicle_controller.gd`、`vehicle_model.gd` 按语义合并（保留 main 漂移物理与占位车体，合入分支触控/相机/分轮半径等修复）。
+- 模型：Blender 4.2.3 运行 `game/tools/build_longzhanqi.py`，TRIS 34180、MATS 10，节点含 Chassis/BladeRotor/UpperArmor/WheelFL/WheelFL_Pivot/WheelFR/WheelFR_Pivot/WheelRL/WheelRR；GLB 2,279,416 字节，sha256 `57ee517cae4ff01f6870403592595f8d09dd96cbce5180580a8722a48730376f`。
+- 回归：`godot --headless --path game -s res://tests/run_tests.gd` 退出码 0，`TEST_SUMMARY passed=36 failed=0 result=PASS`。
+- 自测：`godot --headless --path game -- --selftest` 退出码 0，`SELFTEST max_speed=17.0 turned_rad=2.5 drift=true drift_lat_max=7.1 final_speed=-11.0 grounded=true stick_on=true stick_reset=true multi=true hud_knob_centered=true heading_front_negz=true blade_rot_y=true wheel_rot_x=true btn_all=true btn_release=true wheel_dir=true pitch_accel=true pitch_brake=true result=PASS`。
+- APK：`--export-debug Android` 成功，`sword-rider-king-0.1.7.apk` 28,362,649 字节，sha256 `d3049310da445e6e50a00de9a2cb188f4974293ee57fadd2552c7b3d7a061045`；aapt2 显示 `versionCode='8' versionName='0.1.7'`；apksigner 验证通过（Android Debug 签名）。
+- 未验证：真机安装、帧率、触控手感、发热。
 
 ---
 

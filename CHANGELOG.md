@@ -2,7 +2,13 @@
 
 所有变更记录按版本/批次倒序排列，注明分支与提交范围。
 
-## [0.1.6-wip] — 分支 `antigravity/bugfix-0.1.6`（本地提交，未推送/未合并）
+## [0.1.7] — 2026-12-26
+- 合并 `antigravity/bugfix-0.1.6` 至 `main`：保留 main 的漂移侧滑物理、模型缺失占位车体与自测累计断言，合入分支的转向触控来源分离、地面/围栏防闪面、相机物理帧平滑与避障、材质复用、气浪跟随战刃、分轮半径滚动、车轮/俯仰方向修复及回归测试套件。
+- 龙战骑 v6 建模脚本（四片龙牙刃）重新生成 GLB/blend（34,180 三角面），随 Release 附件发布；APK 内含导入后的模型场景。
+- `game/export_presets.cfg` 版本更新为 `version/code=8`、`version/name="0.1.7"`。
+- 验证：回归测试 36/36 PASS；驾驶自测 PASS（max_speed=17.0、drift_lat_max=7.1、final_speed=-11.0）；Android debug APK 导出并通过签名验证（28,362,649 字节）。真机帧率与触控手感未验证。
+
+## [0.1.6] — 分支 `antigravity/bugfix-0.1.6`
 
 ### 第四批（T4.1 车轮半径核对与分轮滚动 / T4.2 版本号同步）
 - `game/export_presets.cfg`：`version/code` 从 `6` 递增为 `7`，`version/name` 从 `"0.1.5"` 更新为 `"0.1.6"`，与当前分支一致。

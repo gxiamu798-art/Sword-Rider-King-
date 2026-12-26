@@ -8,9 +8,11 @@ const MAX_SPEED := 30.0
 const MAX_REVERSE := 11.0
 const ENGINE_ACCEL := 20.0
 const BRAKE_DECEL := 34.0
-const DRAG := 0.55
-const ROLL_RESIST := 2.2
+const DRAG := 0.18            # 一阶空气阻力系数（1/s），直接乘速度使用
+const ROLL_RESIST := 3.5      # 松油门时的线性滚动减速（m/s^2）
 const TURN_RATE := 2.35
+const WHEEL_RADIUS_FRONT := 0.19  # 与 build_longzhanqi.py 中前轮半径一致
+const WHEEL_RADIUS_REAR := 0.33   # 后轮半径
 
 # HUD / 键盘写入的输入
 var input_steer := 0.0      # -1 左 .. 1 右
@@ -19,6 +21,7 @@ var input_brake := 0.0      # 0..1（刹车/倒车）
 var input_blade := false
 
 var speed_ms := 0.0
+var lateral_speed_ms := 0.0 # 横向滑移速度（世界水平速度在车身右向上的投影），供自测/调试
 var drifting := false
 var _blade_speed := 6.0
 var _wheel_angles: Array[float] = []
@@ -37,15 +40,16 @@ func _physics_process(delta: float) -> void:
 	right.y = 0.0
 	right = right.normalized()
 
-	var fwd_speed := velocity.dot(forward)
-	var lat_speed := velocity.dot(right)
-	speed_ms = fwd_speed
+	# 持久的世界水平速度：转向只转车头，不直接把速度向量拧到新方向，
+	# 这样转向自然产生横向分量，抓地/漂移 grip 才有对象可衰减。
+	var planar_vel := Vector3(velocity.x, 0.0, velocity.z)
+	var prev_fwd_speed := planar_vel.dot(forward)
 
-	# 转向：速度越快转向越钝；倒车反向；静止不转
-	var speed_factor := clampf(absf(fwd_speed) / 9.0, 0.0, 1.0)
-	var high_speed_damp := lerpf(1.0, 0.55, clampf(absf(fwd_speed) / MAX_SPEED, 0.0, 1.0))
-	if absf(fwd_speed) > 0.4:
-		var dir := signf(fwd_speed)
+	# 转向：速度越快转向越钝；倒车反向；静止不转（按转向前的纵向速度判定）
+	var speed_factor := clampf(absf(prev_fwd_speed) / 9.0, 0.0, 1.0)
+	var high_speed_damp := lerpf(1.0, 0.55, clampf(absf(prev_fwd_speed) / MAX_SPEED, 0.0, 1.0))
+	if absf(prev_fwd_speed) > 0.4:
+		var dir := signf(prev_fwd_speed)
 		rotate_y(-input_steer * TURN_RATE * speed_factor * high_speed_damp * dir * delta)
 		forward = -global_transform.basis.z
 		forward.y = 0.0
@@ -54,20 +58,25 @@ func _physics_process(delta: float) -> void:
 		right.y = 0.0
 		right = right.normalized()
 
+	# 在新车身坐标系下投影，得到纵向速度与横向滑移
+	var fwd_speed := planar_vel.dot(forward)
+	var lat_speed := planar_vel.dot(right)
+
 	# 漂移判定：高速 + 大转向，或刹车+转向
-	drifting = absf(fwd_speed) > 13.0 and absf(input_steer) > 0.55 or \
+	drifting = (absf(fwd_speed) > 13.0 and absf(input_steer) > 0.55) or \
 		(absf(fwd_speed) > 10.0 and input_brake > 0.1 and absf(input_steer) > 0.35)
 
-	# 纵向动力
+	# 纵向动力：接近 MAX_SPEED 时加速度平滑趋零，不撞硬上限
 	if input_throttle > 0.01:
-		fwd_speed += ENGINE_ACCEL * input_throttle * delta * (1.0 - clampf(fwd_speed / MAX_SPEED, 0.0, 1.0) * 0.75)
+		var headroom := clampf(1.0 - maxf(fwd_speed, 0.0) / MAX_SPEED, 0.0, 1.0)
+		fwd_speed += ENGINE_ACCEL * input_throttle * delta * headroom
 	if input_brake > 0.01:
 		if fwd_speed > 0.6:
 			fwd_speed -= BRAKE_DECEL * input_brake * delta
 		else:
 			fwd_speed -= ENGINE_ACCEL * 0.65 * input_brake * delta
-	# 阻力与滚动阻力
-	fwd_speed -= fwd_speed * DRAG * delta * 0.12
+	# 空气阻力与松油门滚动减速
+	fwd_speed -= fwd_speed * DRAG * delta
 	if input_throttle < 0.01 and input_brake < 0.01:
 		fwd_speed = move_toward(fwd_speed, 0.0, ROLL_RESIST * delta)
 	if drifting:
@@ -77,6 +86,7 @@ func _physics_process(delta: float) -> void:
 	# 横向抓地：正常强抓地，漂移时大幅降低形成侧滑
 	var grip := 3.2 if drifting else 11.0
 	lat_speed = lerpf(lat_speed, 0.0, clampf(grip * delta, 0.0, 1.0))
+	lateral_speed_ms = lat_speed
 
 	var vy := velocity.y
 	if not is_on_floor():
@@ -85,6 +95,7 @@ func _physics_process(delta: float) -> void:
 		vy = -1.0
 	velocity = forward * fwd_speed + right * lat_speed + Vector3(0, vy, 0)
 	move_and_slide()
+	speed_ms = fwd_speed
 	_animate(delta, fwd_speed)
 
 func _read_key_steer() -> float:

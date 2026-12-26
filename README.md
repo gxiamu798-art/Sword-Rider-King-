@@ -8,6 +8,24 @@
 - 战斗：参考原作竞技感，加入自由走位、绕后和战术攻击。
 - 首个可玩原型：单机 1v1 训练场。
 
+## 本地运行准备
+模型文件 `game/assets/vehicles/longzhanqi.glb` 若不在本地（例如全新 clone 后只有 `.import`），
+先用 Blender 生成（需要本机已安装 Blender 并可在命令行调用）：
+
+```bash
+blender -b -P game/tools/build_longzhanqi.py
+```
+
+脚本会自动定位 `game/` 目录，在其中生成 `assets/source/longzhanqi.blend` 和
+`assets/vehicles/longzhanqi.glb`。在 GLB 生成前直接运行游戏也能进入场景，但战车会显示为占位模型，
+并在日志中提示模型加载失败。
+
+自测（无需模型也可跑通核心断言，完整 GLB 模型下验证原始节点约定）：
+
+```bash
+godot --path game -- --selftest
+```
+
 ## 资料原则
 1. 原作明确展示的事实、二手资料记载、游戏设计推断必须分开标注。
 2. 不确定的车辆尺寸、质量、马力、速度、碰撞公式等不得伪装成官方参数。

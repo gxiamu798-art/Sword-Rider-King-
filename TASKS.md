@@ -1,6 +1,6 @@
 # TASKS.md — Sword-Rider-King 自主开发任务清单
 
-> 当前分支：`antigravity/bugfix-0.1.6`（基于 `main` `e742b51`，保留第一批提交 `5c342bc`）
+> 0.1.7：`antigravity/bugfix-0.1.6` 已合并至 `main` 并发布（2026-12-26）
 > 状态标记：`[ ]` 待办 / `[~]` 进行中 / `[x]` 已完成并验证 / `[!]` 阻塞需人工处理
 
 ## 0. 工作流与基础设施
@@ -33,5 +33,6 @@
   - 经 `git log` 溯源确认原 `0.42` 为旧占位灰模轮径；只读核对 `build_longzhanqi.py` 与参考 GLB：前轮名义半径 `0.19`（含胎齿外径 `0.2033`）、后轮名义半径 `0.33`（含胎齿外径 `0.3531`），旧值导致前轮慢 55%、后轮慢 21%，且 `rotation.z = -90°` 下 `EULER_ORDER_YXZ` 绕 X 滚轴正确。
   - 已改为 `VehicleModel` 按网格父空间 AABB 自动测算各轮半径（无网格回退 `0.19`/`0.33`）与 `VehicleController` 分轮累计 `_wheel_angles`；8 项新增单元测试 + `run_tests.gd` 36/36 通过。
 - [x] **T4.2** [P3] 同步 `game/export_presets.cfg` 版本号至 `0.1.6`（`version/code=7`、`version/name="0.1.6"`），与分支 `antigravity/bugfix-0.1.6` 及既有递增惯例一致（APK 实际导出打包仍需含 GLB 与 Android 模板环境完成）。
-- [ ] **T4.3** [人工/环境] 在包含 `longzhanqi.glb` 的完整工程或真机 Android 上复验：GLB 加载、`heading_front_negz`、`blade_rot_y`、`wheel_rot_x`、`wheel_dir`、气浪环实际对齐位置、真实多点触控、高帧率相机平滑度与移动端闪面。
-- [ ] **T4.4** [人工] 推送分支 `antigravity/bugfix-0.1.6` 至 GitHub 并审阅合并（按指令由 Muse 负责，本智能体不执行 `git push` 或 merge）。
+- [x] **T4.3** [环境] 含 GLB 完整工程复验：GLB 加载与自测 `heading_front_negz`/`blade_rot_y`/`wheel_rot_x`/`wheel_dir` 全部通过（2026-12-26）。
+- [ ] **T4.5** [人工] 真机 Android 复验：真实多点触控、帧率、相机平滑度、移动端闪面与发热。
+- [x] **T4.4** 合并 `antigravity/bugfix-0.1.6` 至 `main`，发布 v0.1.7 Release（APK/GLB/blend 附件）。

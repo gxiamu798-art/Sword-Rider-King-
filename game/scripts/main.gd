@@ -9,6 +9,9 @@ var _selftest := false
 var _tick := 0
 var _max_speed := 0.0
 var _saw_drift := false
+var _max_drift_lat := 0.0
+var _wheel_moved := false
+var _blade_moved := false
 var _start_yaw := 0.0
 var _blade_y0 := 0.0
 var _wheel_x0 := 0.0
@@ -40,6 +43,10 @@ func _ready() -> void:
 			$HUD.simulate_stick(0.75, -0.65)
 			$HUD.simulate_button_touch("加速", 91, true)
 			$HUD.simulate_button_touch("战刃", 92, true)
+			for btn_name in ["加速", "战刃"]:
+				var b: Button = $HUD._buttons[btn_name]
+				b.toggle_mode = true
+				b.button_pressed = true
 		if arg == "--autodrive":
 			var player := $Player
 			player.set_touch_throttle(true)
@@ -66,6 +73,13 @@ func _physics_process(_delta: float) -> void:
 	var player := $Player
 	_max_speed = maxf(_max_speed, player.speed_ms)
 	_saw_drift = _saw_drift or player.drifting
+	if player.drifting:
+		_max_drift_lat = maxf(_max_drift_lat, absf(player.lateral_speed_ms))
+	if _tick > 1 and player._model and player._model.blade:
+		# 持续累计“曾经转过足够角度”，避免直接对比首尾角度因 2π 回绕造成假 FAIL
+		_blade_moved = _blade_moved or absf(angle_difference(_blade_y0, player._model.blade.rotation.y)) > 0.5
+	if _tick > 1 and player._model and player._model.wheels.size() > 0:
+		_wheel_moved = _wheel_moved or absf(angle_difference(_wheel_x0, player._model.wheels[0].rotation.x)) > 0.5
 	if _tick == 1:
 		player.set_touch_throttle(true)
 		player.set_touch_blade(true)
@@ -116,25 +130,22 @@ func _physics_process(_delta: float) -> void:
 		var turned := absf(angle_difference(_start_yaw, player.rotation.y))
 		# 方向断言：GLB 车头朝 -Z（前轮 z 小于后轮 z），与驾驶 forward=-basis.z 一致
 		var heading_ok := false
-		var blade_ok := false
-		var wheel_ok := false
 		if player._model and player._model.wheels.size() == 4:
 			# 用模型本地坐标判定前后（不受车体转向影响）
 			var fl: Vector3 = player.to_local(player._model.wheels[0].global_position)
 			var rl: Vector3 = player.to_local(player._model.wheels[2].global_position)
-			heading_ok = fl.z < rl.z
-			wheel_ok = absf(angle_difference(_wheel_x0, player._model.wheels[0].rotation.x)) > 0.5
-		if player._model and player._model.blade:
-			blade_ok = absf(angle_difference(_blade_y0, player._model.blade.rotation.y)) > 0.5
+			heading_ok = fl.z < rl.z and player._model.blade != null
+		var drift_grip_ok := _max_drift_lat > 0.8  # 漂移必须产生横向滑移，而非只改标志位
 		var ok: bool = _max_speed > 14.0 and turned > 0.5 and player.speed_ms < -2.0 \
-			and _saw_drift and grounded and stick_on and stick_reset and multi_ok and hud_ok and heading_ok and blade_ok and wheel_ok \
+			and _saw_drift and drift_grip_ok and grounded and stick_on and stick_reset and multi_ok and hud_ok \
+			and heading_ok and _blade_moved and _wheel_moved \
 			and btn_all and btn_release_ok and _wheel_dir_ok and _pitch_accel_ok and pitch_brake_ok
 		print("SELFTEST max_speed=", snappedf(_max_speed, 0.1), " turned_rad=", snappedf(turned, 0.01),
-			" drift=", _saw_drift, " final_speed=", snappedf(player.speed_ms, 0.1),
+			" drift=", _saw_drift, " drift_lat_max=", snappedf(_max_drift_lat, 0.1), " final_speed=", snappedf(player.speed_ms, 0.1),
 			" pos=", player.global_position, " grounded=", grounded,
 			" stick_on=", stick_on, " stick_reset=", stick_reset, " multi=", multi_ok,
 			" hud_knob_centered=", hud_ok, " heading_front_negz=", heading_ok,
-			" blade_rot_y=", blade_ok, " wheel_rot_x=", wheel_ok,
+			" blade_rot_y=", _blade_moved, " wheel_rot_x=", _wheel_moved,
 			" btn_all=", btn_all, " btn_release=", btn_release_ok,
 			" wheel_dir=", _wheel_dir_ok, " pitch_accel=", _pitch_accel_ok,
 			" pitch_brake=", pitch_brake_ok, " result=", "PASS" if ok else "FAIL")
