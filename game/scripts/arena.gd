@@ -110,23 +110,24 @@ func _build_ground() -> void:
 		side_line.name = "SideLineL" if sx < 0.0 else "SideLineR"
 
 func _build_fence() -> void:
-	var wall := Color(0.35, 0.42, 0.52)
+	# 2026-12-26 战斗规则：拆掉四周墙碰撞，改为低矮发光边界标识，车辆可被击出场外判负。
 	var trim := Color(1.0, 0.45, 0.10)
-	# 四面围栏（带碰撞）：东西墙收进南北墙内侧，避免四角共面重叠闪面
-	_static_box(Vector3(0, FENCE_HEIGHT / 2, -ARENA_HALF_Z), Vector3(ARENA_HALF_X * 2 + 1.0, FENCE_HEIGHT, 1.0), wall)
-	_static_box(Vector3(0, FENCE_HEIGHT / 2, ARENA_HALF_Z), Vector3(ARENA_HALF_X * 2 + 1.0, FENCE_HEIGHT, 1.0), wall)
-	_static_box(Vector3(-ARENA_HALF_X, FENCE_HEIGHT / 2, 0), Vector3(1.0, FENCE_HEIGHT, ARENA_HALF_Z * 2 - 1.0), wall)
-	_static_box(Vector3(ARENA_HALF_X, FENCE_HEIGHT / 2, 0), Vector3(1.0, FENCE_HEIGHT, ARENA_HALF_Z * 2 - 1.0), wall)
-	# 发光压顶条（同样在四角避开重叠）
-	_box(self, Vector3(0, FENCE_HEIGHT + 0.12, -ARENA_HALF_Z), Vector3(ARENA_HALF_X * 2 + 1.1, 0.24, 1.1), trim, 0.45)
-	_box(self, Vector3(0, FENCE_HEIGHT + 0.12, ARENA_HALF_Z), Vector3(ARENA_HALF_X * 2 + 1.1, 0.24, 1.1), trim, 0.45)
-	_box(self, Vector3(-ARENA_HALF_X, FENCE_HEIGHT + 0.12, 0), Vector3(1.1, 0.24, ARENA_HALF_Z * 2 - 1.1), trim, 0.45)
-	_box(self, Vector3(ARENA_HALF_X, FENCE_HEIGHT + 0.12, 0), Vector3(1.1, 0.24, ARENA_HALF_Z * 2 - 1.1), trim, 0.45)
-	# 立柱
+	var edge := Color(0.85, 0.20, 0.12)
+	for sz in [-1.0, 1.0]:
+		var strip := _box(self, Vector3(0, 0.17, sz * ARENA_HALF_Z), Vector3(ARENA_HALF_X * 2, 0.34, 0.5), edge, 0.55)
+		strip.name = "BoundaryStripN" if sz < 0.0 else "BoundaryStripS"
+	for sx in [-1.0, 1.0]:
+		var strip := _box(self, Vector3(sx * ARENA_HALF_X, 0.17, 0), Vector3(0.5, 0.34, ARENA_HALF_Z * 2), edge, 0.55)
+		strip.name = "BoundaryStripW" if sx < 0.0 else "BoundaryStripE"
+	# 四角标柱（场外，不挡车）
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(self, Vector3(sx * (ARENA_HALF_X + 0.8), 1.4, sz * (ARENA_HALF_Z + 0.8)), Vector3(0.6, 2.8, 0.6), trim, 0.4)
+	# 立柱（场外装饰）
 	for i in range(-4, 5):
 		var x := float(i) * 11.0
-		_box(self, Vector3(x, 1.6, -ARENA_HALF_Z - 0.4), Vector3(0.7, 3.2, 0.7), Color(0.20, 0.24, 0.30))
-		_box(self, Vector3(x, 1.6, ARENA_HALF_Z + 0.4), Vector3(0.7, 3.2, 0.7), Color(0.20, 0.24, 0.30))
+		_box(self, Vector3(x, 1.6, -ARENA_HALF_Z - 1.6), Vector3(0.7, 3.2, 0.7), Color(0.20, 0.24, 0.30))
+		_box(self, Vector3(x, 1.6, ARENA_HALF_Z + 1.6), Vector3(0.7, 3.2, 0.7), Color(0.20, 0.24, 0.30))
 
 func _build_decor() -> void:
 	# 场外看台剪影（占位）

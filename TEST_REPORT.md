@@ -2,6 +2,14 @@
 
 > 本文件仅记录**真实执行过**的命令与输出摘要，区分「实际运行验证」「静态检查」「环境限制未验证」。
 
+## 2026-12-26 战斗规则（feature/combat-rules-2026-12-26）
+- 回归 run_tests.gd：53/53 PASS（新增伤害量级/封顶/气浪分级/能量/掀翻/胜负判定/边界无墙碰撞）。
+- combat_physics_test.gd：PASS (9 checks)。
+- --selftest：PASS（max_speed=17.0 drift_lat_max=7.1 brake_no_reverse=true reverse_works=true）。
+- --combat-demo xvfb 实跑：8 次 COMBAT_HIT，伤害 15~106（气浪封顶 120 内），气浪对抗分级触发。
+- --force-result=win 截图 shots/combat-result.png：胜利结算+原因+再来一局正常；shots/combat-rules.png 双血条/能量条正常。
+- 未验证：真机帧率/触控、完整一局自然打到结算的时长、掀翻演出真机观感。
+
 ## 环境信息
 - Godot：`4.8.stable.official.6b1d9928d`（`~/workspace/godot/godot`）
 - 图形环境：无硬件 GPU；支持 `xvfb-run` + Mesa `llvmpipe` OpenGL 4.5 Compatibility 软件渲染

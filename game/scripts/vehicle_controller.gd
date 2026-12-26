@@ -27,6 +27,7 @@ var input_blade := false
 var speed_ms := 0.0
 var lateral_speed_ms := 0.0 # 横向滑移速度（世界水平速度在车身右向上的投影），供自测/调试
 var drifting := false
+var controls_locked := false  # 结算冻结：输入清零并刹车
 var _blade_speed := 6.0
 var _wheel_angles: Array[float] = []
 var _model: VehicleModel
@@ -38,7 +39,16 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_read_keyboard(delta)
+	if controls_locked:
+		input_steer = 0.0
+		input_throttle = 0.0
+		input_reverse = 0.0
+		input_blade = false
+		input_brake = 1.0
 	_tick_combat_cooldowns(delta)
+	var stats := get_node_or_null("Combatant") as VehicleCombatant
+	if stats:
+		stats.tick(delta, input_blade and not controls_locked)
 	var forward := -global_transform.basis.z
 	forward.y = 0.0
 	forward = forward.normalized()
@@ -189,20 +199,22 @@ func _animate(delta: float, fwd_speed: float) -> void:
 		_model.wheels[i].rotation.x = _wheel_angles[i]
 	for p in _model.front_pivots:
 		p.rotation.y = -input_steer * 0.45
-	# 战刃：常转，攻击时加速 + 气浪环
-	var target := 46.0 if input_blade else 7.0
-	_blade_speed = lerpf(_blade_speed, target, clampf(6.0 * delta, 0.0, 1.0))
+	# 战刃：转速比例由战斗组件管理（按住爬升/松开衰减/能量约束），映射到视觉转速
+	var stats := get_node_or_null("Combatant") as VehicleCombatant
+	var ratio := stats.blade_ratio if stats else (1.0 if input_blade else 0.0)
+	_blade_speed = 7.0 + 39.0 * ratio
 	if _model.blade:
 		_model.blade.rotate_y(_blade_speed * delta)  # 圆盘战刃水平旋转
 	if _model.aura:
-		_model.aura.visible = input_blade
-		if input_blade:
+		_model.aura.visible = ratio > 0.25
+		if ratio > 0.25:
 			var s := 1.0 + 0.10 * sin(Time.get_ticks_msec() * 0.03)
 			_model.aura.scale = Vector3(s, 1.0, s)
 			_model.aura.rotation_degrees.y -= 260.0 * delta
 	# 车身侧倾/俯仰反馈
 	if _model.body_root:
-		var target_roll := input_steer * clampf(absf(fwd_speed) / MAX_SPEED, 0.0, 1.0) * 0.035
+		var tilt_roll := deg_to_rad(stats.tilt_deg) if stats else 0.0
+		var target_roll := input_steer * clampf(absf(fwd_speed) / MAX_SPEED, 0.0, 1.0) * 0.035 + tilt_roll
 		_model.body_root.rotation.z = lerpf(_model.body_root.rotation.z, target_roll, clampf(8.0 * delta, 0.0, 1.0))
 		# 车头朝 -Z：右手系绕 +X 正向抬头（加速后仰），负向点头（刹车前倾）
 		var target_pitch := clampf(input_throttle * 0.03 - input_brake * 0.04, -0.06, 0.05)
@@ -218,14 +230,13 @@ func _tick_combat_cooldowns(delta: float) -> void:
 
 func _resolve_vehicle_collisions(velocity_before_collision: Vector3) -> void:
 	var attacker_stats := get_node_or_null("Combatant") as VehicleCombatant
-	if attacker_stats == null:
+	if attacker_stats == null or attacker_stats.is_disabled:
 		return
 	for index in range(get_slide_collision_count()):
 		var collision := get_slide_collision(index)
 		var other := collision.get_collider() as VehicleController
 		if other == null or other == self:
 			continue
-		# 不依赖实例顺序；首次检测到接触的一方结算，并给双方写入冷却，避免重复扣血。
 		var other_stats := other.get_node_or_null("Combatant") as VehicleCombatant
 		if other_stats == null or other_stats.is_disabled:
 			continue
@@ -235,6 +246,26 @@ func _resolve_vehicle_collisions(velocity_before_collision: Vector3) -> void:
 		var normal := -collision.get_normal() # 从本车（攻击方）指向对方
 		var relative_velocity := velocity_before_collision - other.velocity
 		var defender_local_point := other.to_local(collision.get_position())
+		# 气浪：单方开刃获得加成；双方开刃先做气浪对抗（每 0.4 秒最多结算一次，
+		# 本次碰撞冷却 0.25 秒保证一次接触只结算一次伤害）。
+		var power_a := attacker_stats.current_aura_power()
+		var power_b := other_stats.current_aura_power()
+		var effective_aura := power_a
+		var knockback_a := 1.0  # 作用于对方的击退倍率
+		var knockback_b := 1.0  # 作用于本车的击退倍率
+		var clash_tier := ""
+		if attacker_stats.blade_ratio > 0.25 and other_stats.blade_ratio > 0.25:
+			var clash := CombatPhysics.resolve_aura_clash(power_a, power_b)
+			clash_tier = str(clash.tier)
+			attacker_stats.apply_stability_loss(float(clash.stability_loss_a))
+			other_stats.apply_stability_loss(float(clash.stability_loss_b))
+			attacker_stats.blade_durability = maxf(attacker_stats.blade_durability - 5.0, 0.0)
+			other_stats.blade_durability = maxf(other_stats.blade_durability - 5.0, 0.0)
+			if int(clash.advantage) == 1:
+				knockback_a = float(clash.knockback_multiplier)
+			elif int(clash.advantage) == -1:
+				knockback_b = float(clash.knockback_multiplier)
+				effective_aura = maxf(power_a - power_b * 0.7, 0.0)
 		var hit_result := CombatPhysics.resolve_vehicle_contact(
 			attacker_stats.mass_kg,
 			other_stats.mass_kg,
@@ -244,16 +275,27 @@ func _resolve_vehicle_collisions(velocity_before_collision: Vector3) -> void:
 			other_stats.half_extents,
 			attacker_stats.attack_power,
 			other_stats.defense,
-			CombatPhysics.PART_BODY
+			CombatPhysics.PART_BODY,
+			0.15,
+			effective_aura
 		)
 		if float(hit_result.get("impulse", 0.0)) <= 0.0:
 			continue
-		_combat_hit_cooldowns[other_id] = 0.35
-		other._combat_hit_cooldowns[get_instance_id()] = 0.35
+		_combat_hit_cooldowns[other_id] = 0.25
+		other._combat_hit_cooldowns[get_instance_id()] = 0.25
 		other_stats.receive_contact(hit_result)
-		# CharacterBody3D 不会自动推动另一个 CharacterBody3D，按冲量/质量补上速度交换。
-		apply_combat_impulse(-normal, float(hit_result.impulse), attacker_stats.mass_kg)
-		other.apply_combat_impulse(normal, float(hit_result.impulse), other_stats.mass_kg)
+		# 反作用：攻击方承受 40% 反冲伤害，避免先检测到碰撞的一方无伤。
+		var recoil := hit_result.duplicate()
+		recoil["hull_damage"] = float(hit_result.hull_damage) * 0.4
+		recoil["part_damage"] = float(hit_result.part_damage) * 0.4
+		recoil["stability_damage"] = float(hit_result.stability_damage) * 0.4
+		attacker_stats.receive_contact(recoil)
+		print("COMBAT_HIT dmg=", snappedf(float(hit_result.hull_damage), 1),
+			" aura=", snappedf(effective_aura, 0.01), " cap=", hit_result.damage_cap, " clash=", clash_tier,
+			" defender_hull=", snappedf(other_stats.hull, 0),
+			" attacker_hull=", snappedf(attacker_stats.hull, 0))
+		apply_combat_impulse(-normal, float(hit_result.impulse) * knockback_b, attacker_stats.mass_kg)
+		other.apply_combat_impulse(normal, float(hit_result.impulse) * knockback_a, other_stats.mass_kg)
 
 func apply_combat_impulse(direction: Vector3, impulse: float, body_mass: float) -> void:
 	var horizontal := direction

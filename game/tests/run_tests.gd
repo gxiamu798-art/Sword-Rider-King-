@@ -4,6 +4,8 @@ extends SceneTree
 
 const ArenaScene := preload("res://scenes/training_arena.tscn")
 const VehicleModelScript := preload("res://scripts/vehicle_model.gd")
+const CombatPhysicsScript := preload("res://scripts/combat_physics.gd")
+const VehicleCombatantScript := preload("res://scripts/vehicle_combatant.gd")
 
 var _passed := 0
 var _failed := 0
@@ -39,6 +41,7 @@ func _physics_process(_delta: float) -> bool:
 		_test_hud_multitouch()
 		_test_aura_node_reference()
 		_test_wheel_radii_and_roll_rates()
+		_test_combat_rules()
 		_setup_camera_wall_test()
 	elif _tick == 6:
 		_test_camera_bounds_and_raycast()
@@ -76,23 +79,15 @@ func _test_arena_zfighting_and_materials() -> void:
 	var ring_bottom := ring.position.y - tube_r * ring.scale.y
 	_check("arena.ring_above_floor", ring_bottom > inner_top + 0.001, "ring_bottom=%f" % ring_bottom)
 
-	# 围栏墙体与压顶条四角不重叠检查
+	# 战斗规则：四周墙碰撞已拆，边界为低矮标识（无 StaticBody 挡车），车辆可出界
 	var wall_nodes: Array[Node3D] = []
 	for c in arena.get_children():
 		if c is StaticBody3D and c != ground_body:
 			wall_nodes.append(c)
-	var ns_len := 0.0
-	var ew_len := 0.0
-	for w in wall_nodes:
-		var sz := ((w.get_child(0) as CollisionShape3D).shape as BoxShape3D).size
-		if sz.x > sz.z:
-			ns_len = sz.x
-		else:
-			ew_len = sz.z
-	# 东西墙长度应 <= 2*HALF_Z - 1.0，正好收进南北墙厚度 1.0 内侧
-	_check("arena.fence_corners_no_overlap",
-		is_equal_approx(ns_len, arena.ARENA_HALF_X * 2.0 + 1.0) and ew_len <= arena.ARENA_HALF_Z * 2.0 - 1.0 + 0.001,
-		"ns_len=%f ew_len=%f" % [ns_len, ew_len])
+	_check("arena.boundary_no_wall_collision", wall_nodes.is_empty(),
+		"wall_bodies=%d" % wall_nodes.size())
+	for strip_name in ["BoundaryStripN", "BoundaryStripS", "BoundaryStripW", "BoundaryStripE"]:
+		_check("arena.boundary_strip_" + strip_name, arena.get_node_or_null(strip_name) != null)
 
 	# 材质复用验证：收集所有 MeshInstance3D，检查唯一材质数远小于网格数
 	var meshes: Array[MeshInstance3D] = []
@@ -304,3 +299,70 @@ func _test_camera_bounds_and_raycast() -> void:
 	_check("camera.raycast_above_min_height",
 		rig.global_position.y >= rig.MIN_HEIGHT,
 		"cam_y=%f" % rig.global_position.y)
+
+
+func _test_combat_rules() -> void:
+	# 伤害量级：等质量 1200kg，全力正撞（闭合速度 30）约 40~60；擦碰（闭合 3）5~20
+	var impulse_full := CombatPhysicsScript.calculate_collision_impulse(1200.0, 1200.0, Vector3(0, 0, 30), Vector3(0, 0, 1))
+	var full_front := CombatPhysicsScript.calculate_contact_result(impulse_full, 100.0, 100.0, CombatPhysicsScript.ZONE_FRONT, CombatPhysicsScript.PART_BODY)
+	_check("combat.full_frontal_damage_40_60",
+		float(full_front.hull_damage) >= 40.0 and float(full_front.hull_damage) <= 60.0,
+		"dmg=%f" % float(full_front.hull_damage))
+	var impulse_graze := CombatPhysicsScript.calculate_collision_impulse(1200.0, 1200.0, Vector3(0, 0, 3), Vector3(0, 0, 1))
+	var graze := CombatPhysicsScript.calculate_contact_result(impulse_graze, 100.0, 100.0, CombatPhysicsScript.ZONE_LEFT, CombatPhysicsScript.PART_BODY)
+	_check("combat.graze_damage_5_20",
+		float(graze.hull_damage) >= 5.0 and float(graze.hull_damage) <= 20.0,
+		"dmg=%f" % float(graze.hull_damage))
+	# 封顶：极端冲量普通 ≤75，气浪 ≤120
+	var extreme := CombatPhysicsScript.calculate_contact_result(999999.0, 100.0, 100.0, CombatPhysicsScript.ZONE_REAR, CombatPhysicsScript.PART_BODY)
+	var extreme_aura := CombatPhysicsScript.calculate_contact_result(999999.0, 100.0, 100.0, CombatPhysicsScript.ZONE_REAR, CombatPhysicsScript.PART_BODY, 1.0)
+	_check("combat.damage_cap_normal_75", float(extreme.hull_damage) <= 75.0, "dmg=%f" % float(extreme.hull_damage))
+	_check("combat.damage_cap_aura_120", float(extreme_aura.hull_damage) <= 120.0, "dmg=%f" % float(extreme_aura.hull_damage))
+	_check("combat.cap_damage_helper",
+		CombatPhysicsScript.cap_damage(999.0, false) == 75.0 and CombatPhysicsScript.cap_damage(999.0, true) == 120.0)
+	_check("combat.zone_multipliers",
+		CombatPhysicsScript.get_zone_multiplier(CombatPhysicsScript.ZONE_FRONT) == 0.8
+		and CombatPhysicsScript.get_zone_multiplier(CombatPhysicsScript.ZONE_REAR) == 1.15)
+	# 气浪对抗分级（强度差绝对值）
+	var even := CombatPhysicsScript.resolve_aura_clash(0.50, 0.45)
+	var slight := CombatPhysicsScript.resolve_aura_clash(0.60, 0.45)
+	var clear := CombatPhysicsScript.resolve_aura_clash(0.80, 0.45)
+	var dominant := CombatPhysicsScript.resolve_aura_clash(1.0, 0.40)
+	_check("combat.aura_clash_tiers",
+		even.tier == "even" and slight.tier == "slight" and clear.tier == "clear" and dominant.tier == "dominant"
+		and float(dominant.knockback_multiplier) == 1.60 and float(dominant.stability_loss_loser) == 16.0)
+	_check("combat.aura_power_energy_factor",
+		CombatPhysicsScript.energy_factor(100.0) == 1.0 and CombatPhysicsScript.energy_factor(5.0) == 0.4
+		and CombatPhysicsScript.energy_factor(0.0) == 0.0)
+	# 能量：开刃耗能、关刃恢复、低能量转速上限
+	var c = VehicleCombatantScript.new()
+	c.restore()
+	for i in range(120):
+		c.tick(1.0 / 60.0, true)
+	_check("combat.energy_drains_with_blade", c.energy < 85.0 and c.blade_ratio > 0.8,
+		"energy=%f ratio=%f" % [c.energy, c.blade_ratio])
+	var energy_after_drain: float = c.energy
+	for i in range(120):
+		c.tick(1.0 / 60.0, false)
+	_check("combat.energy_recovers_blade_off", c.energy > energy_after_drain and c.blade_ratio < 0.2,
+		"energy=%f ratio=%f" % [c.energy, c.blade_ratio])
+	c.energy = 5.0
+	c.blade_ratio = 0.0
+	for i in range(240):
+		c.tick(1.0 / 60.0, true)
+	_check("combat.low_energy_blade_cap_half", c.blade_ratio <= 0.51, "ratio=%f" % c.blade_ratio)
+	# 掀翻模拟：稳定性归零后倾斜 ≥75° 并累计 3 秒
+	c.restore()
+	c.apply_stability_loss(100.0)
+	for i in range(300):  # 倾斜爬升约 1.4 秒 + ≥75° 计时 3 秒
+		c.tick(1.0 / 60.0, false)
+	_check("combat.overturn_after_3s", c.tilt_deg >= 75.0 and c.overturn_timer >= 3.0 and c.is_defeated(),
+		"tilt=%f timer=%f" % [c.tilt_deg, c.overturn_timer])
+	c.free()
+	# 胜负判定：出界/掀翻/损坏任一判负，同时平局
+	var win := CombatPhysicsScript.evaluate_outcome({}, {"out": true})
+	var lose := CombatPhysicsScript.evaluate_outcome({"overturn": true}, {})
+	var draw := CombatPhysicsScript.evaluate_outcome({"destroyed": true}, {"out": true})
+	var none := CombatPhysicsScript.evaluate_outcome({}, {})
+	_check("combat.outcome_win_lose_draw",
+		win.result == "win" and lose.result == "lose" and draw.result == "draw" and none.result == "")

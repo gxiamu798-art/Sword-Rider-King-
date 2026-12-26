@@ -15,6 +15,14 @@ var _buttons := {}
 var _button_methods := {}
 var _button_touches := {}  # 触控 index -> 按钮名称
 var _button_icons := {}  # 按钮名称 -> TextureRect（贴图）
+var _player_stats: VehicleCombatant
+var _opponent_stats: VehicleCombatant
+var _bars := {}  # "player"/"opponent" -> {hull_fill, hull_ghost, energy_fill, ghost_value}
+var _warning_label: Label
+var _result_panel: Panel
+var _result_title: Label
+var _result_reason: Label
+var on_restart: Callable
 const STICK_RADIUS := 110.0
 const KNOB_RADIUS := 48.0
 const STICK_MARGIN := 70.0
@@ -23,6 +31,8 @@ const DEADZONE := 0.12
 func _ready() -> void:
 	_vehicle = get_node_or_null(vehicle_path) as VehicleController
 	_build_title()
+	_build_combat_bars()
+	_build_result_panel()
 	_build_stick()
 	_build_buttons()
 	_build_speed()
@@ -44,16 +54,160 @@ func _label(text: String, size: int, pos: Vector2, color := Color.WHITE) -> Labe
 	return l
 
 func _build_title() -> void:
-	_label("骑刃王 · 训练场", 40, Vector2(36, 24), Color(1.0, 0.75, 0.35))
-	_label("龙战骑  WASD/空格也可驾驶", 24, Vector2(38, 78), Color(0.9, 0.93, 0.97))
+	_label("骑刃王 · 竞技场", 28, Vector2(36, 104), Color(1.0, 0.75, 0.35))
+
+func bind_combat(player_stats: VehicleCombatant, opponent_stats: VehicleCombatant) -> void:
+	_player_stats = player_stats
+	_opponent_stats = opponent_stats
+
+func _bar_panel(color: Color, skew_left: bool) -> Panel:
+	var p := Panel.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	# 斜切角：外侧大圆角、内侧小圆角，营造斜切血条观感
+	style.corner_radius_top_left = 16 if skew_left else 4
+	style.corner_radius_bottom_left = 16 if skew_left else 4
+	style.corner_radius_top_right = 4 if skew_left else 16
+	style.corner_radius_bottom_right = 4 if skew_left else 16
+	p.add_theme_stylebox_override("panel", style)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+func _make_side_bars(key: String, display_name: String, right_side: bool, accent: Color) -> void:
+	var width := 540.0
+	var name_label := _label(display_name, 30, Vector2.ZERO, accent)
+	var bg := _bar_panel(Color(0.03, 0.05, 0.09, 0.78), not right_side)
+	var ghost := _bar_panel(Color(1, 1, 1, 0.75), not right_side)
+	var fill := _bar_panel(accent, not right_side)
+	var energy_bg := _bar_panel(Color(0.03, 0.05, 0.09, 0.7), not right_side)
+	var energy_fill := _bar_panel(Color(0.25, 0.85, 1.0), not right_side)
+	for c in [bg, ghost, fill, energy_bg, energy_fill]:
+		add_child(c)
+	var anchor := Control.PRESET_TOP_RIGHT if right_side else Control.PRESET_TOP_LEFT
+	for c in [name_label, bg, ghost, fill, energy_bg, energy_fill]:
+		(c as Control).set_anchors_preset(anchor)
+	var x0 := -36.0 - width if right_side else 36.0
+	name_label.offset_left = x0
+	name_label.offset_top = 14
+	name_label.offset_right = x0 + width
+	name_label.offset_bottom = 50
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if right_side else HORIZONTAL_ALIGNMENT_LEFT
+	for pair in [[bg, 52.0, 30.0], [ghost, 52.0, 30.0], [fill, 52.0, 30.0], [energy_bg, 86.0, 12.0], [energy_fill, 86.0, 12.0]]:
+		var c := pair[0] as Control
+		c.offset_left = x0
+		c.offset_top = pair[1]
+		c.offset_right = x0 + width
+		c.offset_bottom = pair[1] + pair[2]
+	_bars[key] = {"width": width, "x0": x0, "right": right_side, "fill": fill, "ghost": ghost,
+		"energy": energy_fill, "ghost_value": 1.0, "accent": accent}
+
+func _build_combat_bars() -> void:
+	_make_side_bars("player", "龙战骑", false, Color(0.92, 0.25, 0.12))
+	_make_side_bars("opponent", "对手战车", true, Color(0.35, 0.55, 0.95))
+	_warning_label = _label("", 40, Vector2.ZERO, Color(1.0, 0.25, 0.15))
+	_warning_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_warning_label.offset_left = -300
+	_warning_label.offset_top = 110
+	_warning_label.offset_right = 300
+	_warning_label.offset_bottom = 160
+	_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func _set_bar_width(bar: Dictionary, panel: Panel, frac: float) -> void:
+	var width := float(bar.width) * clampf(frac, 0.0, 1.0)
+	if bool(bar.right):
+		panel.offset_left = float(bar.x0) + float(bar.width) - width
+		panel.offset_right = float(bar.x0) + float(bar.width)
+	else:
+		panel.offset_left = float(bar.x0)
+		panel.offset_right = float(bar.x0) + width
+
+func _update_side_bar(key: String, stats: VehicleCombatant, delta: float) -> void:
+	if stats == null or not _bars.has(key):
+		return
+	var bar: Dictionary = _bars[key]
+	var frac := clampf(stats.hull / maxf(stats.max_hull, 1.0), 0.0, 1.0)
+	_set_bar_width(bar, bar.fill, frac)
+	# 掉血残影：白色条缓慢追赶实际血量
+	bar.ghost_value = maxf(frac, float(bar.ghost_value) - delta * 0.18)
+	_set_bar_width(bar, bar.ghost, float(bar.ghost_value))
+	var fill_style := (bar.fill as Panel).get_theme_stylebox("panel") as StyleBoxFlat
+	fill_style.bg_color = Color(0.92, 0.25, 0.12) if frac < 0.25 else (Color(0.95, 0.65, 0.15) if frac < 0.55 else bar.accent)
+	_set_bar_width(bar, bar.energy, stats.energy / maxf(stats.max_energy, 1.0))
+
+func set_edge_warning(text: String) -> void:
+	if _warning_label:
+		_warning_label.text = text
+
+func _build_result_panel() -> void:
+	_result_panel = Panel.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.02, 0.04, 0.08, 0.88)
+	style.set_corner_radius_all(24)
+	style.set_border_width_all(3)
+	style.border_color = Color(0.95, 0.72, 0.25)
+	_result_panel.add_theme_stylebox_override("panel", style)
+	_result_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_result_panel.offset_left = -330
+	_result_panel.offset_top = -210
+	_result_panel.offset_right = 330
+	_result_panel.offset_bottom = 210
+	_result_panel.visible = false
+	add_child(_result_panel)
+	_result_title = Label.new()
+	_result_title.add_theme_font_size_override("font_size", 84)
+	_result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_result_title.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_result_title.offset_top = 36
+	_result_title.offset_bottom = 140
+	_result_panel.add_child(_result_title)
+	_result_reason = Label.new()
+	_result_reason.add_theme_font_size_override("font_size", 36)
+	_result_reason.add_theme_color_override("font_color", Color(0.92, 0.95, 1.0))
+	_result_reason.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_result_reason.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_result_reason.offset_top = 150
+	_result_reason.offset_bottom = 210
+	_result_panel.add_child(_result_reason)
+	var restart := Button.new()
+	restart.text = "再来一局"
+	restart.add_theme_font_size_override("font_size", 40)
+	var restart_style := StyleBoxFlat.new()
+	restart_style.bg_color = Color(0.72, 0.10, 0.06, 0.95)
+	restart_style.set_corner_radius_all(18)
+	restart_style.set_border_width_all(3)
+	restart_style.border_color = Color(0.98, 0.80, 0.40)
+	restart.add_theme_stylebox_override("normal", restart_style)
+	restart.add_theme_stylebox_override("hover", restart_style)
+	restart.add_theme_stylebox_override("pressed", restart_style)
+	restart.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	restart.offset_left = -150
+	restart.offset_top = -130
+	restart.offset_right = 150
+	restart.offset_bottom = -50
+	restart.pressed.connect(func() -> void:
+		if on_restart.is_valid():
+			on_restart.call())
+	_result_panel.add_child(restart)
+
+func show_result(result: String, reason: String) -> void:
+	_result_title.text = "胜利" if result == "win" else ("失败" if result == "lose" else "平局")
+	_result_title.add_theme_color_override("font_color",
+		Color(1.0, 0.80, 0.25) if result == "win" else (Color(0.95, 0.30, 0.20) if result == "lose" else Color(0.9, 0.92, 0.95)))
+	_result_reason.text = reason
+	_result_panel.visible = true
+
+func hide_result() -> void:
+	_result_panel.visible = false
+	for key in _bars:
+		_bars[key].ghost_value = 1.0
 
 func _build_speed() -> void:
 	_speed_label = _label("0 km/h", 44, Vector2.ZERO)
 	_speed_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_speed_label.offset_left = -340
-	_speed_label.offset_top = 24
+	_speed_label.offset_top = 104
 	_speed_label.offset_right = -36
-	_speed_label.offset_bottom = 84
+	_speed_label.offset_bottom = 164
 	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 func _circle(color: Color, radius: float, border := Color(1, 1, 1, 0.35), border_w := 2) -> Panel:
@@ -232,7 +386,9 @@ func _build_buttons() -> void:
 	_make_button("刹车", "btn_brake", Vector2(-450, -250), 155, "set_touch_brake")
 	_make_button("倒车", "btn_reverse", Vector2(-440, -445), 135, "set_touch_reverse")
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_update_side_bar("player", _player_stats, delta)
+	_update_side_bar("opponent", _opponent_stats, delta)
 	if _vehicle and _speed_label:
 		var kmh := int(round(absf(_vehicle.speed_ms) * 3.6))
 		_speed_label.text = "%d km/h%s" % [kmh, "  漂移" if _vehicle.drifting else ""]
