@@ -1,5 +1,5 @@
 extends CanvasLayer
-## 手机操作 HUD：左侧虚拟摇杆（多点触控按 index 跟踪），右侧加速/刹车/战刃按钮。
+## 手机操作 HUD：左侧虚拟摇杆（多点触控按 index 跟踪），右侧加速/刹车/倒车/战刃按钮。
 ## 坐标规范：所有控件用锚点 + offset 定位（offset 相对锚点），禁止把视口绝对坐标
 ## 写进带锚点的控件 position（旧版摇杆旋钮因此飞出屏幕）。摇杆中心在视口坐标
 ## 中单独维护，窗口尺寸变化时重算。
@@ -216,6 +216,7 @@ func _make_button(text: String, offset_pos: Vector2, color: Color, method: Strin
 func _build_buttons() -> void:
 	_make_button("战刃", Vector2(-190, -430), Color(0.85, 0.45, 0.08, 0.85), "set_touch_blade")
 	_make_button("刹车", Vector2(-380, -250), Color(0.65, 0.12, 0.10, 0.85), "set_touch_brake")
+	_make_button("倒车", Vector2(-380, -430), Color(0.20, 0.32, 0.72, 0.85), "set_touch_reverse")
 	_make_button("加速", Vector2(-190, -250), Color(0.10, 0.55, 0.25, 0.85), "set_touch_throttle")
 
 func _process(_delta: float) -> void:

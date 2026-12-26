@@ -17,6 +17,8 @@ var _blade_y0 := 0.0
 var _wheel_x0 := 0.0
 var _wheel_dir_ok := false
 var _pitch_accel_ok := false
+var _base_checks_ok := false
+var _brake_no_reverse := false
 
 func _ready() -> void:
 	var arena := $Arena
@@ -32,6 +34,17 @@ func _ready() -> void:
 		if arg == "--selftest":
 			_selftest = true
 			_start_yaw = $Player.rotation.y
+			# 自测只验玩家驾驶：隔离对手 AI 与碰撞，避免迎面撞击搅乱转向/漂移断言
+			var opponent := get_node_or_null("Opponent")
+			if opponent:
+				opponent.set_physics_process(false)
+				var ai := opponent.get_node_or_null("AI")
+				if ai:
+					ai.set_physics_process(false)
+				if opponent is CollisionObject3D:
+					(opponent as CollisionObject3D).collision_layer = 0
+					(opponent as CollisionObject3D).collision_mask = 0
+				opponent.visible = false
 		if arg == "--capture-closeup":
 			# 近距离侧面机位，验证四轮接地
 			rig.set_physics_process(false)
@@ -99,6 +112,7 @@ func _physics_process(_delta: float) -> void:
 		player.set_touch_steer(0.0, false)
 		player.set_touch_brake(true)
 	elif _tick == 380:
+		_brake_no_reverse = player.speed_ms >= -0.05
 		# 修复断言1：四轮接地（车体原点贴地，轮底=原点）
 		var grounded: bool = absf(player.global_position.y) < 0.05 and player.is_on_floor()
 		# 修复断言2：摇杆上推置加速、回中复位、释放复位（先松开自测的刹车按钮来源）
@@ -136,17 +150,20 @@ func _physics_process(_delta: float) -> void:
 			var rl: Vector3 = player.to_local(player._model.wheels[2].global_position)
 			heading_ok = fl.z < rl.z and player._model.blade != null
 		var drift_grip_ok := _max_drift_lat > 0.8  # 漂移必须产生横向滑移，而非只改标志位
-		var ok: bool = _max_speed > 14.0 and turned > 0.5 and player.speed_ms < -2.0 \
+		_base_checks_ok = _max_speed > 14.0 and turned > 0.5 and _brake_no_reverse \
 			and _saw_drift and drift_grip_ok and grounded and stick_on and stick_reset and multi_ok and hud_ok \
 			and heading_ok and _blade_moved and _wheel_moved \
 			and btn_all and btn_release_ok and _wheel_dir_ok and _pitch_accel_ok and pitch_brake_ok
-		print("SELFTEST max_speed=", snappedf(_max_speed, 0.1), " turned_rad=", snappedf(turned, 0.01),
-			" drift=", _saw_drift, " drift_lat_max=", snappedf(_max_drift_lat, 0.1), " final_speed=", snappedf(player.speed_ms, 0.1),
-			" pos=", player.global_position, " grounded=", grounded,
-			" stick_on=", stick_on, " stick_reset=", stick_reset, " multi=", multi_ok,
-			" hud_knob_centered=", hud_ok, " heading_front_negz=", heading_ok,
-			" blade_rot_y=", _blade_moved, " wheel_rot_x=", _wheel_moved,
-			" btn_all=", btn_all, " btn_release=", btn_release_ok,
-			" wheel_dir=", _wheel_dir_ok, " pitch_accel=", _pitch_accel_ok,
-			" pitch_brake=", pitch_brake_ok, " result=", "PASS" if ok else "FAIL")
-		get_tree().quit(0 if ok else 1)
+		# 刹车不倒车已在上面断言；再单独验独立倒车输入
+		player.set_touch_brake(false)
+		player.set_touch_reverse(true, "selftest")
+	elif _tick == 430:
+		var reverse_works: bool = player.speed_ms < -0.5
+		player.set_touch_reverse(false, "selftest")
+		var final_ok: bool = _base_checks_ok and reverse_works
+		print("SELFTEST max_speed=", snappedf(_max_speed, 0.1),
+			" drift=", _saw_drift, " drift_lat_max=", snappedf(_max_drift_lat, 0.1),
+			" brake_no_reverse=", _brake_no_reverse, " reverse_works=", reverse_works,
+			" final_speed=", snappedf(player.speed_ms, 0.1),
+			" base_checks=", _base_checks_ok, " result=", "PASS" if final_ok else "FAIL")
+		get_tree().quit(0 if final_ok else 1)
