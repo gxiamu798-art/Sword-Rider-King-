@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3 uid="uid://swordriderkingarena"]
+[gd_scene load_steps=11 format=3 uid="uid://swordriderkingarena"]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/arena.gd" id="2"]
@@ -6,8 +6,13 @@
 [ext_resource type="Script" path="res://scripts/vehicle_model.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="5"]
 [ext_resource type="Script" path="res://scripts/hud.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/vehicle_combatant.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/opponent_ai.gd" id="8"]
 
 [sub_resource type="BoxShape3D" id="BoxShape_player"]
+size = Vector3(2.54, 1.6, 5.0)
+
+[sub_resource type="BoxShape3D" id="BoxShape_opponent"]
 size = Vector3(2.54, 1.6, 5.0)
 
 [node name="Main" type="Node3D"]
@@ -20,12 +25,34 @@ script = ExtResource("2")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 18)
 script = ExtResource("3")
 
+[node name="Combatant" type="Node" parent="Player"]
+script = ExtResource("7")
+
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Player"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.80, 0)
 shape = SubResource("BoxShape_player")
 
 [node name="Model" type="Node3D" parent="Player"]
 script = ExtResource("4")
+
+[node name="Opponent" type="CharacterBody3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.02, -18)
+script = ExtResource("3")
+accept_keyboard_input = false
+
+[node name="Combatant" type="Node" parent="Opponent"]
+script = ExtResource("7")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Opponent"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.80, 0)
+shape = SubResource("BoxShape_opponent")
+
+[node name="Model" type="Node3D" parent="Opponent"]
+script = ExtResource("4")
+
+[node name="AI" type="Node" parent="Opponent"]
+script = ExtResource("8")
+target_path = NodePath("../../Player")
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("5")
