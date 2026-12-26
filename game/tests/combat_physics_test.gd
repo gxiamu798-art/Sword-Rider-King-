@@ -19,6 +19,18 @@ func _run() -> void:
 	)
 	_check(is_equal_approx(impulse_ab, impulse_ba), "equal-mass collision symmetry", failures)
 
+	# 反向交换攻击/受击双方后，冲量应一致，双方都应产生车身损伤结果。
+	var forward_hit := Combat.resolve_vehicle_contact(
+		1200.0, 1200.0, Vector3(0, 0, 20), Vector3(0, 0, 1),
+		Vector3(0, 0, 2), Vector3(1.2, 0.8, 2.5), 100.0, 100.0
+	)
+	var reverse_hit := Combat.resolve_vehicle_contact(
+		1200.0, 1200.0, Vector3(0, 0, -20), Vector3(0, 0, -1),
+		Vector3(0, 0, -2), Vector3(1.2, 0.8, 2.5), 100.0, 100.0
+	)
+	_check(is_equal_approx(float(forward_hit.impulse), float(reverse_hit.impulse)), "reverse contact impulse symmetry", failures)
+	_check(float(forward_hit.hull_damage) > 0.0 and float(reverse_hit.hull_damage) > 0.0, "both vehicles receive body damage results", failures)
+
 	# 分离或纯切向滑过不能产生法向冲量。
 	var separating := Combat.calculate_collision_impulse(
 		1200.0, 1200.0, Vector3(0, 0, -20), Vector3(0, 0, 1)
@@ -53,7 +65,7 @@ func _run() -> void:
 	_check(float(blade_hit.impulse) > 0.0, "opposing blade rotation creates contact impulse", failures)
 
 	if failures.is_empty():
-		print("COMBAT_PHYSICS_TEST: PASS (9 checks)")
+		print("COMBAT_PHYSICS_TEST: PASS (11 checks)")
 		quit(0)
 	else:
 		for failure in failures:
