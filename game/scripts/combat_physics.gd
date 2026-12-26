@@ -45,6 +45,11 @@ static func classify_aura_contest(power_a: float, power_b: float) -> Dictionary:
 	# 与 resolve_aura_clash 相同语义：按强度差绝对值分级（非归一化）。
 	return resolve_aura_clash(power_a, power_b)
 
+static func should_aura_clash(ratio_a: float, power_a: float, ratio_b: float, power_b: float) -> bool:
+	# 气浪对抗触发条件与气浪显示一致：双方转速比例 >0.25 且有效强度 >0。
+	# 低转速（刚启动/衰减中）或能量归零时不触发对抗/稳定性损失。
+	return ratio_a > 0.25 and ratio_b > 0.25 and power_a > 0.0 and power_b > 0.0
+
 static func classify_zone(local_contact: Vector3, half_extents: Vector3) -> String:
 	# 根据受击点落在车体哪一侧分类。前方为 -Z。
 	var nx := absf(local_contact.x) / maxf(half_extents.x, 0.001)

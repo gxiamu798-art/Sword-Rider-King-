@@ -340,6 +340,12 @@ func _test_combat_rules() -> void:
 		if fwd.tier != case[1] or rev.tier != case[1]:
 			boundary_ok = false
 	_check("combat.aura_clash_boundaries", boundary_ok)
+	# 低转速不触发气浪对抗（与显示条件统一：转速>0.25 且有效强度>0）
+	_check("combat.aura_clash_requires_blade_ratio",
+		not CombatPhysicsScript.should_aura_clash(0.25, 0.5, 0.8, 0.8)
+		and not CombatPhysicsScript.should_aura_clash(0.8, 0.8, 0.1, 0.5)
+		and not CombatPhysicsScript.should_aura_clash(0.8, 0.0, 0.8, 0.8)
+		and CombatPhysicsScript.should_aura_clash(0.26, 0.5, 0.8, 0.8))
 	_check("combat.aura_power_energy_factor",
 		CombatPhysicsScript.energy_factor(100.0) == 1.0 and CombatPhysicsScript.energy_factor(5.0) == 0.4
 		and CombatPhysicsScript.energy_factor(0.0) == 0.0)

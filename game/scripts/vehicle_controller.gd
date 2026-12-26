@@ -256,9 +256,9 @@ func _resolve_vehicle_collisions(velocity_before_collision: Vector3) -> void:
 		var knockback_a := 1.0  # 作用于对方的击退倍率
 		var knockback_b := 1.0  # 作用于本车的击退倍率
 		var clash_tier := ""
-		# 气浪对抗按实际有效强度判断：能量归零后转速衰减期间 power=0，
-		# 不再触发对抗/稳定性损失（普通碰撞伤害照常结算）
-		if power_a > 0.0 and power_b > 0.0:
+		# 气浪对抗与显示统一判定：双方转速比例 >0.25 且有效强度 >0。
+		# 低转速或能量归零时不触发对抗/稳定性损失（普通碰撞伤害照常结算）
+		if CombatPhysics.should_aura_clash(attacker_stats.blade_ratio, power_a, other_stats.blade_ratio, power_b):
 			var clash := CombatPhysics.resolve_aura_clash(power_a, power_b)
 			clash_tier = str(clash.tier)
 			attacker_stats.apply_stability_loss(float(clash.stability_loss_a))

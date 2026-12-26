@@ -3,6 +3,7 @@
 > 本文件仅记录**真实执行过**的命令与输出摘要，区分「实际运行验证」「静态检查」「环境限制未验证」。
 
 ## 2026-12-26 战斗规则（feature/combat-rules-2026-12-26）
+- GPT 第三轮复核修复后：回归 run_tests.gd 62/62 PASS（新增 combat.aura_clash_requires_blade_ratio 低转速断言）；--selftest PASS（max_speed=17.0 drift_lat_max=7.1 brake_no_reverse=true reverse_works=true）；--combat-demo xvfb 实跑 8 次 COMBAT_HIT 伤害 15~106（气浪封顶 120 内），气浪对抗分级触发。
 - GPT 第二轮复核修复后：回归 run_tests.gd 61/61 PASS（新增气浪分级边界断言 combat.aura_clash_boundaries）；--selftest PASS（max_speed=17.0 drift_lat_max=7.1 brake_no_reverse=true reverse_works=true）；--combat-demo xvfb 实跑 6 次 COMBAT_HIT 伤害 12~106（气浪封顶 120 内），气浪对抗分级触发；软件渲染帧率低，capture-frame=300 截图在 60 秒超时内未截到（对撞日志已验证）。
 - GPT 复核修复后：回归 run_tests.gd 60/60 PASS（新增掀翻清零/能量不恢复/delta 非正/能量钳制/低能量即时钳制/平局双原因断言）；--selftest PASS；--combat-demo xvfb 实跑对撞伤害 15~33（封顶内）并截图。
 - 回归 run_tests.gd：53/53 PASS（新增伤害量级/封顶/气浪分级/能量/掀翻/胜负判定/边界无墙碰撞）。
