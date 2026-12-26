@@ -117,13 +117,13 @@ impact = f(relative_speed, mass_factor, contact_angle, armor_factor, blade_state
 
 ### 14.3 气浪对抗
 - 【原作事实】气浪对撞、抵消、推挤与压制是动画反复表现的核心攻防语言。
-- 【游戏参数】以双方气浪强度差归一化比例 gap = abs(A - B) / max(A, B) 分级：
-  - gap < 0.10：势均力敌；
-  - 0.10 <= gap < 0.25：轻微优势；
-  - 0.25 <= gap < 0.45：明显优势；
-  - gap >= 0.45：压制。
-- 【游戏参数】边界采用左闭右开区间；双方强度均为 0 时按势均力敌处理，避免除零。
-- 【游戏参数】阈值与归一化算法是游戏判定方案，不是原著官方等级或公式。
+- 【游戏参数】以双方气浪强度差的绝对值 `diff = abs(A - B)` 分级，不做归一化：
+  - `diff < 0.10`：势均力敌；
+  - `0.10 <= diff < 0.25`：轻微优势；
+  - `0.25 <= diff < 0.45`：明显优势；
+  - `diff >= 0.45`：压制。
+- 【游戏参数】区间左闭右开；双方强度相等（包括均为 0）时按势均力敌处理。
+- 【游戏参数】阈值与绝对差算法是游戏判定方案，不是原著官方等级或公式。
 
 ### 14.4 能量与战刃转速
 - 【原作事实】动画出现能量棒、能量百分比及能量不足影响战斗的情节；没有查到官方公布的统一每秒消耗/恢复数值。
@@ -131,7 +131,7 @@ impact = f(relative_speed, mass_factor, contact_angle, armor_factor, blade_state
 - 【游戏参数】战刃开启时每秒消耗 5–15 点能量；具体消耗率由战刃/招式配置提供，默认测试值暂取 10 点/秒。
 - 【游戏参数】战刃关闭时每秒恢复 4 点能量；能量始终限制在 0–100。
 - 【游戏规则】能量不足时仍可驾驶和继续比赛，不直接判负；低能量状态限制战刃最高转速，能量恢复后解除限制。
-- 【测试接口暂定】低能量阈值先按 20 点作为可配置常量；低能量转速上限应低于正常上限。阈值和具体转速比例仍属待平衡的游戏参数，不应伪装成原著设定。
+- 【游戏参数】当能量严格低于 10%（即 `energy < 10`）时，战刃最高转速上限为正常上限的 50%；能量恰好为 10% 时不触发限制。`get_max_blade_rpm()` 应返回正常上限或其精确一半。该阈值与比例不是原著设定。
 
 ### 14.5 耐久与失能
 - 【游戏规则】车身耐久降至 0 时战车失去继续战斗资格并判负。
@@ -149,26 +149,38 @@ impact = f(relative_speed, mass_factor, contact_angle, armor_factor, blade_state
 | 胜负 | 【画面推断】出界、掀翻、无法继续战斗等演出 | 出界、翻车 3 秒未恢复、车身耐久归零 |
 | 对局时长 | 未查到原著统一时长规定 | 不限时；耐打一局至少 3 分钟的平衡目标 |
 
-### 14.7 自动化测试接口约定（供并行实现对齐）
-以下为测试分支提出的暂定接口签名，并非声称当前 main 已实现：
+### 14.7 自动化测试接口约定（按并行实现更新）
+
+以下签名按远程实现分支 `feature/combat-rules-2026-12-26` 对齐；这是代码接口约定，不代表测试已在该分支运行通过。
 
 ```gdscript
-# combat_physics.gd
-static func cap_damage(raw_damage: float, contact_part: String) -> float
+# game/scripts/combat_physics.gd
+static func cap_damage(damage: float, aura_active: bool) -> float
 static func get_zone_multiplier(zone: String) -> float
-static func classify_aura_clash(strength_a: float, strength_b: float) -> String
+static func apply_zone_multiplier(damage: float, zone: String) -> float
+static func classify_aura_contest(power_a: float, power_b: float) -> Dictionary
 
-# vehicle_combatant.gd
+# 返回 Dictionary，至少包含 tier、advantage、diff、
+# knockback_multiplier、stability_loss_loser 等字段。
+# tier 当前取值："even"、"slight"、"clear"、"dominant"。
+
+# game/scripts/vehicle_combatant.gd
 var energy: float
-var blade_energy_drain_per_second: float # 配置值限制在 5.0..15.0
-const LOW_ENERGY_THRESHOLD: float = 20.0
-func set_blade_active(active: bool) -> void
+var blade_ratio: float
+const LOW_ENERGY_THRESHOLD: float = 10.0
+func set_blade_enabled(enabled: bool) -> void
+func blade_energy_drain_per_second() -> float
 func tick_energy(delta: float) -> void
-func get_rpm_limit() -> float
+func get_max_blade_rpm() -> float
 func is_defeated() -> bool
 ```
 
-测试对气浪强度差采用 abs(A-B)/max(A,B) 归一化定义；低能量阈值暂按 20 点处理，具体 RPM 比例仅要求低于正常上限，待主实现确认。接口若有调整，应同步修改本测试文件与 PR 说明。
+- `cap_damage` 的第二个参数是布尔值 `aura_active`，不是部件名称。
+- `blade_energy_drain_per_second()` 是按当前 `blade_ratio` 计算的函数，不是可直接赋值的导出变量。
+- 能量严格低于 10 时，`get_max_blade_rpm()` 必须等于正常转速上限的 50%；恰好 10 时必须保持正常上限。
+- 气浪分级比较 `abs(power_a - power_b)`，不能使用 `abs(A-B)/max(A,B)`。
+- 伤害区域倍率先乘到基础伤害，再按普通 75 / 气浪 120 执行最终封顶。
+- 当前实现的 `classify_aura_contest` 返回 Dictionary，测试应检查 `result.tier`，而不是把函数返回值当作字符串或假设存在未定义的 `AURA_*` 常量。
 
 ### 14.8 对旧原型条款的覆盖
 本节覆盖并替代本文前文中“1v1 三局两胜”“超时按耐久/积分结算”“能量归零失去战斗力即判负”等旧原型描述。它们不再作为当前版本的实现依据。赛事层面的车队赛制与具体淘汰赛安排仍按原著剧情资料单独记录，不与单场游戏战斗规则混用。
