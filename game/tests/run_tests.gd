@@ -358,6 +358,43 @@ func _test_combat_rules() -> void:
 		c.tick(1.0 / 60.0, false)
 	_check("combat.overturn_after_3s", c.tilt_deg >= 75.0 and c.overturn_timer >= 3.0 and c.is_defeated(),
 		"tilt=%f timer=%f" % [c.tilt_deg, c.overturn_timer])
+	# GPT 复核回归：倾斜 <75° 立即清零（不是 ≤50 才清）
+	c.restore()
+	c.tilt_deg = 80.0
+	c.overturn_timer = 1.5
+	c.stability = 30.0  # 目标倾斜 11°，回落跌破 75° 后计时应立即清零
+	for i in range(30):
+		c.tick(1.0 / 60.0, false)
+	_check("combat.overturn_timer_clears_below_75", c.tilt_deg < 75.0 and c.overturn_timer == 0.0,
+		"tilt=%f timer=%f" % [c.tilt_deg, c.overturn_timer])
+	# GPT 复核回归：开刃能量归零不恢复，关刃才恢复
+	c.restore()
+	c.energy = 0.0
+	c.blade_ratio = 0.8
+	for i in range(120):
+		c.tick(1.0 / 60.0, true)
+	_check("combat.no_energy_recovery_blade_on", c.energy == 0.0 and c.current_aura_power() == 0.0,
+		"energy=%f aura=%f" % [c.energy, c.current_aura_power()])
+	c.tick(1.0, false)
+	_check("combat.energy_recovery_only_blade_off", c.energy > 0.0, "energy=%f" % c.energy)
+	# GPT 复核回归：delta<=0 不改状态；能量钳制 0~100
+	c.restore()
+	c.energy = 50.0
+	c.blade_ratio = 0.6
+	c.tick(0.0, true)
+	c.tick(-1.0, false)
+	_check("combat.tick_nonpositive_delta_noop", c.energy == 50.0 and c.blade_ratio == 0.6,
+		"energy=%f ratio=%f" % [c.energy, c.blade_ratio])
+	c.energy = 150.0
+	c.tick(1.0 / 60.0, false)
+	_check("combat.energy_clamped_max", c.energy <= 100.0, "energy=%f" % c.energy)
+	# GPT 复核回归：低能量实际转速立即钳制（已有高转速也要立刻降到上限）
+	c.restore()
+	c.energy = 5.0
+	c.blade_ratio = 1.0
+	c.tick(1.0 / 60.0, true)
+	_check("combat.low_energy_ratio_clamped_immediately", c.blade_ratio <= 0.5,
+		"ratio=%f" % c.blade_ratio)
 	c.free()
 	# 胜负判定：出界/掀翻/损坏任一判负，同时平局
 	var win := CombatPhysicsScript.evaluate_outcome({}, {"out": true})
@@ -366,3 +403,6 @@ func _test_combat_rules() -> void:
 	var none := CombatPhysicsScript.evaluate_outcome({}, {})
 	_check("combat.outcome_win_lose_draw",
 		win.result == "win" and lose.result == "lose" and draw.result == "draw" and none.result == "")
+	_check("combat.draw_reason_both_sides",
+		str(draw.reason).contains("你严重损坏") and str(draw.reason).contains("对手被击出场外"),
+		str(draw.reason))

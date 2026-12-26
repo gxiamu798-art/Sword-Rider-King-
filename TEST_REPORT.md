@@ -3,6 +3,7 @@
 > 本文件仅记录**真实执行过**的命令与输出摘要，区分「实际运行验证」「静态检查」「环境限制未验证」。
 
 ## 2026-12-26 战斗规则（feature/combat-rules-2026-12-26）
+- GPT 复核修复后：回归 run_tests.gd 60/60 PASS（新增掀翻清零/能量不恢复/delta 非正/能量钳制/低能量即时钳制/平局双原因断言）；--selftest PASS；--combat-demo xvfb 实跑对撞伤害 15~33（封顶内）并截图。
 - 回归 run_tests.gd：53/53 PASS（新增伤害量级/封顶/气浪分级/能量/掀翻/胜负判定/边界无墙碰撞）。
 - combat_physics_test.gd：PASS (9 checks)。
 - --selftest：PASS（max_speed=17.0 drift_lat_max=7.1 brake_no_reverse=true reverse_works=true）。

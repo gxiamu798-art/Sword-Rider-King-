@@ -172,7 +172,7 @@ static func evaluate_outcome(player_defeated: Dictionary, opponent_defeated: Dic
 	if p_reason.is_empty() and o_reason.is_empty():
 		return {"result": "", "reason": ""}
 	if not p_reason.is_empty() and not o_reason.is_empty():
-		return {"result": "draw", "reason": "双方同时" + p_reason}
+		return {"result": "draw", "reason": "你" + p_reason + "，对手" + o_reason}
 	if not o_reason.is_empty():
 		return {"result": "win", "reason": "对手" + o_reason}
 	return {"result": "lose", "reason": "你" + p_reason}

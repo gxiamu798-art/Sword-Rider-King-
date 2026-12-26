@@ -58,18 +58,29 @@ func current_aura_power() -> float:
 	return CombatPhysics.aura_power(blade_ratio, energy, blade_health_ratio())
 
 func tick(delta: float, blade_on: bool) -> void:
-	# 战刃转速与能量：开刃按转速耗能 5~15/秒，关刃恢复 4/秒；
-	# 能量 <10 转速上限 50%，归零气浪停（驾驶/普通冲撞不受影响，不因能量判负）。
-	if blade_on and energy > 0.0 and blade_durability > 0.0:
-		var cap := 0.5 if energy < LOW_ENERGY_THRESHOLD else 1.0
-		blade_ratio = move_toward(blade_ratio, cap, 0.45 * delta)
-		energy = maxf(energy - (5.0 + 10.0 * blade_ratio) * delta, 0.0)
+	if delta <= 0.0:
+		return
+	energy = clampf(energy, 0.0, max_energy)
+	# 战刃转速与能量：开刃按转速耗能 5~15/秒，只有明确关刃才恢复 4/秒；
+	# 能量 <10 实际转速立即钳制到 50%（视觉转速读 blade_ratio，同步受限）；
+	# 开刃但能量归零不恢复、气浪停（驾驶/普通冲撞不受影响，不因能量判负）。
+	var cap := 0.5 if energy < LOW_ENERGY_THRESHOLD else 1.0
+	blade_ratio = minf(blade_ratio, cap)
+	if blade_on:
+		if energy > 0.0 and blade_durability > 0.0:
+			blade_ratio = minf(move_toward(blade_ratio, cap, 0.45 * delta), cap)
+			energy = clampf(energy - (5.0 + 10.0 * blade_ratio) * delta, 0.0, max_energy)
+		else:
+			blade_ratio = move_toward(blade_ratio, 0.0, 0.35 * delta)
 	else:
 		blade_ratio = move_toward(blade_ratio, 0.0, 0.35 * delta)
-		energy = minf(energy + 4.0 * delta, max_energy)
-	# 稳定性恢复（受击后短暂延迟）；翻覆候选期间不恢复，保证 3 秒判定可达。
+		energy = clampf(energy + 4.0 * delta, 0.0, max_energy)
+	if energy < LOW_ENERGY_THRESHOLD:
+		blade_ratio = minf(blade_ratio, 0.5)
+	# 稳定性恢复（受击后短暂延迟）；翻覆候选（倾斜 ≥75° 或稳定性归零）期间
+	# 暂停恢复，确保稳定性归零能真正走完 3 秒掀翻判负。
 	_stability_regen_delay = maxf(_stability_regen_delay - delta, 0.0)
-	if _stability_regen_delay <= 0.0 and stability > 0.0 and not is_disabled:
+	if _stability_regen_delay <= 0.0 and stability > 0.0 and tilt_deg < 75.0 and not is_disabled:
 		stability = minf(stability + 2.5 * delta, max_stability)
 	is_unstable = stability <= max_stability * 0.3
 	# 模拟姿态：稳定性越低倾斜越大；归零进入 ≥75° 翻覆候选并计时。
@@ -81,7 +92,7 @@ func tick(delta: float, blade_on: bool) -> void:
 	tilt_deg = move_toward(tilt_deg, target_tilt, 55.0 * delta)
 	if tilt_deg >= 75.0:
 		overturn_timer += delta
-	elif tilt_deg <= 50.0:
+	else:
 		overturn_timer = 0.0
 
 func apply_stability_loss(amount: float) -> void:
