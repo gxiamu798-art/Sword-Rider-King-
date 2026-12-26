@@ -205,9 +205,11 @@ func _animate(delta: float, fwd_speed: float) -> void:
 	_blade_speed = 7.0 + 39.0 * ratio
 	if _model.blade:
 		_model.blade.rotate_y(_blade_speed * delta)  # 圆盘战刃水平旋转
+	# 气浪显示按实际有效气浪强度：能量归零时转速还在衰减，但气浪已停，不再显示
+	var aura_active := ratio > 0.25 and (stats.current_aura_power() > 0.0 if stats else input_blade)
 	if _model.aura:
-		_model.aura.visible = ratio > 0.25
-		if ratio > 0.25:
+		_model.aura.visible = aura_active
+		if aura_active:
 			var s := 1.0 + 0.10 * sin(Time.get_ticks_msec() * 0.03)
 			_model.aura.scale = Vector3(s, 1.0, s)
 			_model.aura.rotation_degrees.y -= 260.0 * delta
@@ -254,7 +256,9 @@ func _resolve_vehicle_collisions(velocity_before_collision: Vector3) -> void:
 		var knockback_a := 1.0  # 作用于对方的击退倍率
 		var knockback_b := 1.0  # 作用于本车的击退倍率
 		var clash_tier := ""
-		if attacker_stats.blade_ratio > 0.25 and other_stats.blade_ratio > 0.25:
+		# 气浪对抗按实际有效强度判断：能量归零后转速衰减期间 power=0，
+		# 不再触发对抗/稳定性损失（普通碰撞伤害照常结算）
+		if power_a > 0.0 and power_b > 0.0:
 			var clash := CombatPhysics.resolve_aura_clash(power_a, power_b)
 			clash_tier = str(clash.tier)
 			attacker_stats.apply_stability_loss(float(clash.stability_loss_a))

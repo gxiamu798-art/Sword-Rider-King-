@@ -331,6 +331,15 @@ func _test_combat_rules() -> void:
 	_check("combat.aura_clash_tiers",
 		even.tier == "even" and slight.tier == "slight" and clear.tier == "clear" and dominant.tier == "dominant"
 		and float(dominant.knockback_multiplier) == 1.60 and float(dominant.stability_loss_loser) == 16.0)
+	# 气浪分级边界值（含反向输入，绝对差对称）
+	var boundary_ok := true
+	for case in [[0.099999, "even"], [0.10, "slight"], [0.249999, "slight"],
+			[0.25, "clear"], [0.449999, "clear"], [0.45, "dominant"]]:
+		var fwd := CombatPhysicsScript.resolve_aura_clash(float(case[0]), 0.0)
+		var rev := CombatPhysicsScript.resolve_aura_clash(0.0, float(case[0]))
+		if fwd.tier != case[1] or rev.tier != case[1]:
+			boundary_ok = false
+	_check("combat.aura_clash_boundaries", boundary_ok)
 	_check("combat.aura_power_energy_factor",
 		CombatPhysicsScript.energy_factor(100.0) == 1.0 and CombatPhysicsScript.energy_factor(5.0) == 0.4
 		and CombatPhysicsScript.energy_factor(0.0) == 0.0)
