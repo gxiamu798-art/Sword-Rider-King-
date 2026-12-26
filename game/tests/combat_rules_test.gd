@@ -109,6 +109,8 @@ func _test_energy_and_rpm_boundaries() -> void:
 	c.set_blade_enabled(true)
 	c.tick_energy(0.0)
 	_check(is_equal_approx(c.energy, 50.0) and is_equal_approx(c.blade_ratio, 0.4), "zero delta leaves combat state unchanged")
+	c.tick_energy(-0.1)
+	_check(is_equal_approx(c.energy, 50.0) and is_equal_approx(c.blade_ratio, 0.4), "negative delta leaves combat state unchanged")
 	c.queue_free()
 
 func _test_hull_defeat_and_simultaneous_draw() -> void:
